@@ -1,0 +1,211 @@
+# Mindmill for Windows (desktop shell)
+
+The Windows desktop app of Mindmill: a WinUI 3 (Windows App SDK) shell that talks to `mindmill-engine.exe`, the shared
+Swift engine, over a local WebSocket using the same protocol as the phones. The contract is
+`kb/docs/engine-host.md` plus `kb/docs/remote-api.md` in the Mac repository. The plan behind it is
+[docs/PLAN.md](docs/PLAN.md) (option A).
+
+```
+mindmill-engine.exe  ◄── ws://127.0.0.1:<port>, token from engine.json ──►  Mindmill.exe (this repo)
+   KBCore + KBEngine (Swift)                                                  WinUI 3 views
+   phones over TLS                    requests both ways                       view models (portable, tested)
+   factories, sessions, actions       platform.* requests: shell answers       Windows speech, audio, OCR, toasts
+```
+
+## Projects
+
+| Project | Target | Builds on a Mac | What it holds |
+|---|---|---|---|
+| `src/Mindmill.Client` | `net10.0` | yes, tested | Protocol messages and models, lenient JSON readers, binary frames, the two-way RPC channel, event bus, engine discovery and start (`engine.json`), connection state machine and reconnect backoff, the platform-service dispatcher (`platform.*` → `IPlatformServices`), the action runner and catalog (forms from JSON schema), factory and project drafts, app structure and session grouping, chat log, the keyless voice machine and engine choice. |
+| `src/Mindmill.ViewModels` | `net10.0` | yes, tested | A view model for every screen (list below), the shell (navigation, Plan/Build, project switcher, notice bar, connection), the wrapping-layout arithmetic. CommunityToolkit.Mvvm. |
+| `src/Mindmill.Platform.Windows` | `net10.0-windows10.0.19041.0` | compiles (as a check); not run | `IPlatformServices` with WinRT and WASAPI: continuous dictation (`Windows.Media.SpeechRecognition`), sentence-by-sentence speech with barge-in stop (`Windows.Media.SpeechSynthesis`), microphone level for barge-in, microphone and loopback capture (NAudio), screen text (`Windows.Media.Ocr`), toasts (App Notifications), folder picker, Credential Manager for voice API keys, the sign-in start entry. The voice screen's device (`WindowsVoiceDevice`). |
+| `src/Mindmill.App` | `net10.0-windows10.0.19041.0`, WinUI 3 | C# compiles as a check; XAML not compiled | The window, page templates bound to the view models, wrapping chip layout, list/detail split that decides by its own width, fact graph canvas, notification-area icon, "keep working in the background". |
+| `tests/Mindmill.Client.Tests` | `net10.0`, xUnit | yes | Protocol round trips against remote-api.md shapes, RPC channel both ways (timeouts, errors, drops, concurrency) against an in-memory engine, engine discovery, connection and reconnect, platform dispatcher, actions, factory and project drafts, structure, voice. |
+| `tests/Mindmill.ViewModels.Tests` | `net10.0`, xUnit | yes | Every screen's behaviour, the shell, onboarding, voice engine selection and fallback, layout arithmetic, and one end-to-end run of the window over the real connection. |
+| `tests/Mindmill.Integration.Tests` | `net10.0`, xUnit | yes, with the engine | The real client and view models against the real `mindmill-engine`; skipped unless `MINDMILL_ENGINE` points at the binary. |
+
+Solution files: `Mindmill.slnx` (everything; Windows), `Mindmill.Portable.slnf` (the portable layers and tests; any OS),
+`Mindmill.WindowsCheck.slnf` (portable layers plus `Platform.Windows`, compiled off Windows as a check).
+
+## What is verified on macOS (2026-12-10, .NET SDK 11.0.100)
+
+- `dotnet test Mindmill.Portable.slnf`: **195 tests pass** (104 client, 91 view models); the 25 integration tests skip
+  unless `MINDMILL_ENGINE` is set. The net10.0 test projects run on the .NET 11 runtime through `RollForward=Major`.
+- **Against the real engine** (`engine/`, built with `swift build` from kb `core/` as of 2026-12-10):
+  `MINDMILL_ENGINE=<path to mindmill-engine> dotnet test tests/Mindmill.Integration.Tests` passes **25 of 25**. Each
+  test starts the engine with the shell's own locator on a throwaway knowledge base, data folder and **home folder**
+  (`HOME`, `CFFIXED_USER_HOME`), with `--plugin` pointing at the kb repository next to this one (`MINDMILL_PLUGIN`
+  overrides). The isolated home holds a **stub `claude`** (`tests/Mindmill.Integration.Tests/Stub/claude`:
+  `--version` 99, `auth status`, stream-json sessions, a reply with a choices block when a message says ASK, a crew order to archive itself when it says WRAP UP, an 8-second turn when it says SLOW), so the
+  engine never finds the user's own Claude Code; the session tests refuse to run unless `desktop.tools` reports the
+  stub. Covered:
+  - Plan: discovery from engine.json and reuse of a live engine, `hello` as a desktop (with `features`), `app.structure`,
+    `entries.list`, `entry.new/get/save`, `desktop.state` and its event, `settings.get/set`, `desktop.tools`, an
+    `unavailable` method, the engine calling the shell (`platform.voices`, `desktop.show` after `app.show`), a phone
+    pairing through the shell's TLS front; `usage.get`, `instances.list`; facts waiting for approval across scopes
+    (`facts.pending`, `facts.decide`); meeting notes listed and their summary edited (`meeting.notes`,
+    `meeting.notes.save`); Architecture's diagrams gathered from its notes; `sharing.defaults`.
+  - Build: `sessions.list`, `session.new` in Plan and Build, `session.get/send`, a session that asks (choices) →
+    `platform.notify` `session:<id>`, `desktop.needsYou` and `desktop.state.needsYou`; answering the question from
+    its buttons in the chat and from Waiting on You, and `session.dismissQuestion` (the question then stays in the
+    conversation marked `dismissed`); a session that asks to be archived (`asksArchive`) kept open from the chat,
+    kept open by Waiting on You's X, and archived from Waiting on You (`session.archiveAnswer`); a message queued behind a slow turn taken back with Esc
+    (`canTakeBack`, `session.cancelMessage`: Cancel and Edit puts it back in the box before what was typed); `session.keeping` (incognito),
+    archiving and bringing back (`session.restore`); `session.to_build` → `desktop.show {screen: "session", id}`,
+    `session.archive`, `assistant.open`; the Build sessions list and chat view models (send, retry, stop) on the
+    stub; `factory.config.get/save/delete`, `factories.status`, `factory.board` and the factories page's board, and
+    the factory editor; `projects.config.save` (new project, add and delete a scope through the Projects editor);
+    `test.detect`/`test.status` with an iOS target reporting `unavailable`; `test.sources`, `test.log` and
+    `test.remove`; `test.send` of an APK delivery; `skills.list` from the plugin; and every Build screen loading
+    (overview, My Work, factories, strategies, testing, backlog, pull requests, project, sessions, assistant).
+- `swift build` and `swift test` in `engine/`: **24 tests pass** (the host's restart and successor included).
+- `dotnet build Mindmill.WindowsCheck.slnf`: `Mindmill.Platform.Windows` **compiles** against the real WinRT
+  projections and the Windows App SDK (Directory.Build.props turns on `EnableWindowsTargeting` and skips the
+  Windows-only packaging tools off Windows), 0 warnings.
+- The app's C# (window, code-behind, controls, services, tray, preview and diagram windows, single-instance
+  `Program`) was compiled in a scratch project with stubs for the XAML-generated parts. **The XAML itself has not
+  been compiled**: the WinUI XAML compiler only runs on Windows. Instead, a script checked every template against the
+  compiled view models: each `x:Bind` path and function, each `x:DataType` against its list's item type, each
+  `Tag="…" Click="OnCommand"` against a `…Command` that takes the item, each event handler in the code-behind and
+  each resource key. It found no problems, and all six XAML files parse as XML.
+
+Nothing has run on Windows. Speech, audio, OCR, toasts, the tray icon, the certificate store, WebView2 and every
+page's look are untested.
+
+## Building and running on Windows
+
+Prerequisites:
+
+1. Windows 10 2004 (19041) or later, x64 or ARM64.
+2. .NET SDK 10 (or Visual Studio 2022 17.14+ / 2026 with the "WinUI application development" workload, which brings
+   the Windows App SDK tooling). The Windows App SDK runtime is carried along (self-contained), so users don't install it.
+3. The engine: `mindmill-engine.exe`, built with the Swift toolchain for Windows from the kb repo (`kb/core`), placed
+   next to `Mindmill.exe`. Without it the window says "Mindmill's engine isn't installed".
+4. For the engine's work: Claude Code for Windows, which needs **Git for Windows**, and the **Python launcher** (`py -3`)
+   for the `kb` CLI.
+5. For voice: Settings → Privacy & security → Speech → **Online speech recognition** on, and the speech pack for your
+   language (Settings → Time & language → Speech).
+
+```powershell
+dotnet test Mindmill.Portable.slnf
+dotnet build Mindmill.slnx -c Debug -p:Platform=x64
+copy path\to\mindmill-engine.exe src\Mindmill.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\
+src\Mindmill.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\Mindmill.exe
+```
+
+Or open `Mindmill.slnx` in Visual Studio, set `Mindmill.App` as the start-up project and platform `x64`, and run.
+
+The app reads `%APPDATA%\Mindmill\engine.json`; when there is none, or its pid isn't running, it starts
+`mindmill-engine.exe --parent <pid>` and waits up to 10 s. It then says `hello` with
+`{"token", "client": "desktop", "platform": "windows"}` and answers the engine's `platform.*` requests.
+
+`.github/workflows/windows.yml` builds the full solution for x64 and ARM64, runs the tests and publishes an unpackaged
+x64 build. It is written, not run.
+
+## Screens
+
+Every screen has a view model (tested) and a template in `src/Mindmill.App/Views` (checked against the view models,
+not compiled yet).
+
+| Area | Screens |
+|---|---|
+| Shell | Sidebar from `app.structure` with group headings and needs-you badges, Plan/Build switch, the project picker (per project "All", its scopes and combined scopes, then New Project…, New Scope…, the project's settings, Edit Projects), the open Mindmill's name, Waiting on You with its count, facts to approve, the usage button and popup, the limit bar while a usage limit holds, the update offer, notice bar and connection bar in the layout, voice/assistant/actions/settings buttons, notification-area icon. |
+| Plan | Today (tick items, morning routine, syncs), Reminders, Goals (progress, coach, status), Project (what needs you, scans, pull, sync), Sessions (by kind, Older and Archived folded, links open their screen, an Incognito switch when starting), Notes (open and filed, add to one, discuss, sort), any KB section (Inbox, Decisions, Discussions, Ideas, Research, References, Overview, custom ones) with search, tag chips, section commands and the entry editor (sharing, what its session suggested), Architecture (notes, their Mermaid diagrams in a window of their own, saved artifacts), Facts (proposed facts, graph, quiz), Proposed Facts across scopes, Follow-ups, Meetings (calendar, and every meeting's notes and summary by kind and date, editable), the Meeting companion, Backlog (proposals, implement, Mindmill's own tracker), Pull requests (votes, threads, sessions to fix). |
+| Build | Overview (my work beside the overview session), My Work, a scope's sessions and the archive (leads with helpers, new session or lead, Questions), session panes (Open Beside/Below), the chat (choice buttons, multi-choice Send, dismiss a question, questions from the overview session, queued messages, who sent a message, folded steps, day and time marks, previews in a window, find, the `/` skill list, incognito, denials with Allow, suggestions, the PR outcome's Keep/Archive/Clean Up, the usage limit line) with its header actions (Strategy, Test, Session), Software factories (questions, start/pause/stop, Keep Running/Stop Now while it finishes, its board with lanes, Ask Mindmill about it) and the full factory editor (with how work is delivered), Strategies, Testing (build from a session, targets with their step and Stop, builds with why one failed and what to try, Fix It in a session, the log, Fix Testing, Restart Mindmill). |
+| Other | Waiting on You (every question with its buttons and a reply box, finished pull requests, factories' questions), Projects editor, Settings (Restart Mindmill, Check for Updates), Skills & Plugins (skills with drafts, plugins, MCP tools), Mindmills (switch, create), Sharing defaults, Network (the owner's side: requests, people, invitations), Onboarding, Voice, Assistant, All actions (forms from `actions.list`). |
+
+UI rules from the Mac apply: chip rows wrap whole chips (`WrapLayout`, arithmetic in `FlowLayoutMath`, tested);
+button rows wrap (`WrapPanel`); list/detail pages decide by their own width (`AdaptiveSplit`, `AdaptiveCardRule`);
+lists and empty states are top-aligned; messages go in the notice bar; session actions are in the chat header.
+
+## Stubbed, simplified or untested
+
+- **XAML** never compiled; expect a first round of x:Bind fixes. Some bindings use `{Binding}` (ComboBox and ListView
+  selections), which needs the view models to stay reflection-bindable (no trimming/AOT).
+- **Echo cancellation** (`aec`) is not set up: capture uses the default communications endpoint as is.
+- **Phones' TLS front**: the relay (`PhoneFront`, portable) is tested with TLS on macOS; the Windows certificate store
+  part (`StoreCertificateSource`, `CurrentUser\My`, non-exportable CNG key) is not run.
+- **Entry body** is plain text with a Markdown editor box; no rendered Markdown. Test deliveries for this PC open in
+  the browser; a reply's previews open in a WebView2 window that `preview.get` serves.
+- **Not on Windows yet**: the guest side of Network (finding, coupling to and using another Mindmill's factories; the
+  Mac does it with Bonjour and `platform.dialer`), meeting review (`meeting.get`/`review.*`), item chats (the
+  `entry.ask` action stands in), Architecture's Docs tab, choosing several entries at once, and keeping the pane
+  layout across launches.
+- **Fact graph**: ring layout by tag, at most 80 facts, one `fact.links` call per fact.
+- Icons: `Assets/Mindmill.ico` is the 256 px logo only.
+
+## Contract (engine-host.md, rewritten 2026-11-24) and how the shell follows it
+
+- Secrets: voice API keys are written to `Mindmill/voice-api/<provider>` (UTF-8, user `Mindmill`, local machine).
+- Phones: `platform.phones.listen`/`stop` run the TLS front (SslStream, self-signed ECDSA P-256 in `CurrentUser\My`,
+  fingerprint = SHA-256 of the DER, lower-case hex); each phone is forwarded to `ws://127.0.0.1:<port>/phone` with
+  `Authorization: Bearer <token>` and `X-Mindmill-Peer`, relayed message by message, both ends closed together.
+  `platform.network.addresses` lists private LAN, Tailscale and the MagicDNS name; `platform.network.changed` is sent
+  on network changes.
+- One owner of the microphone: while the Voice screen talks or a meeting captures the microphone,
+  `platform.speech.start` answers `unavailable` ("The microphone is in use").
+- `desktop.state`: `needsYou {count, items[]}`, `factories[]` as `factories.status`, `loadError` (offers another
+  folder via `settings.set knowledgeBase.path`); the `desktop.state`, `desktop.needsYou`, `desktop.show` and
+  `remote.changed` events are followed. Scope changes use `desktop.scope`.
+- Onboarding and Settings use `desktop.tools` (with `refresh: true` to check again), `knowledgeBase.path`,
+  `remote.status`, `remote.pairing.show/hide`, `remote.device.rename/remove`, `remote.enabled`, `remote.port`,
+  `user.name` and `plugin.path`. The QR code is `pairing.invite.url`, which arrives by `remote.changed`.
+- Toast actions are `<screen>[:<id>]`; a click shows the screen (as `desktop.show`) and sends `platform.notify.clicked`.
+- `platform.screen.text` reads every display (primary first), `primary`, or display `1`…`n`.
+- `unavailable` errors show their message as is.
+- Deliveries: a Windows client shows every delivery and review card but never installs an apk or TestFlight build; it
+  offers "Send to phone" (runs `test.deliver` for that target again; a review card's `install` is labelled the same).
+- Single instance (`Program.cs`, `AppInstance`); a live engine from engine.json is reused when its pid runs and its
+  port answers; an engine.json newer than the shell knows says "Update Mindmill".
+- `audio` frames: `{"kind":"audio","source":"system","format":"pcm16k","seq"}` from 0 per capture; voice frames are
+  `pcm24k`.
+
+## Engine-side issues found by the integration tests (2026-11-24)
+
+All fixed in the engine the same day, and the tests run without workarounds:
+- `sessions.list` gives members `lead`.
+- `work.startable` is in the engine. It shows the user's own work unless asked for `meAndUnassigned` or `everyone`.
+- `tracker.items` waits for a fresh backlog after a change.
+- `prs.list` is empty for scopes without Azure DevOps.
+- `test.status` detects targets the first time and carries a `note` when no repository is on the machine.
+- `MINDMILL_CLAUDE` / `--claude` point the engine at another `claude`.
+
+Still untested: `desktop.state` sent when a factory asks a question. That needs a running factory whose session
+calls `kb factory ask`.
+
+## First Windows test session: checklist
+
+1. `dotnet test Mindmill.Portable.slnf` passes on Windows too.
+2. `dotnet build Mindmill.slnx -p:Platform=x64`: fix the XAML compiler's errors (x:Bind types, resource order, the
+   two-way `{Binding}` selections).
+3. Start without an engine: the connection bar says the engine is missing, with the reinstall tip; Try again works.
+4. Start with `mindmill-engine.exe`: engine.json is read or the engine is started; `hello` succeeds; the sidebar and
+   project switcher fill; Plan/Build switches and the engine hears `desktop.mode`.
+5. Resize to ~350 px wide on every page: nothing clipped, chip and button rows wrap, list/detail shows one at a time
+   with Back, lists and empty states sit at the top, no horizontal scroll.
+6. Open each Plan and Build page; run one action on each; a risky action asks in a dialog.
+7. Factory editor: load, change, save; a bad value shows the engine's message. Projects editor: add a folder with the
+   picker (path stored with `~`), remove a scope (asks first).
+8. Voice, keyless: allow the microphone, turn on Online speech recognition, talk; replies are spoken sentence by
+   sentence; talking over a reply stops it (barge-in). Then save an API key in Settings and check the key lands in
+   Credential Manager (`Mindmill/voice-api/openai`, user `Mindmill`) and the engine uses it; break the key and check
+   the fallback notice.
+9. Platform services from the engine: `platform.voices`, `platform.speak` + `platform.speak.done`,
+   `platform.speech.start` events, `platform.notify` toast and click, `platform.pickFolder`, `platform.screen.text`,
+   `platform.audio.capture` microphone transcript and loopback frames.
+10. Close the window with "Keep working in the background" on: it hides to the notification area, the engine keeps
+    running, the tray menu reopens it and Quit exits. With it off, closing quits and the engine exits after 5 s.
+11. "Start at sign-in" writes and removes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Mindmill`.
+12. Kill the engine while connected: the bar shows reconnecting with 1, 2, 5, 10 s waits, the engine is started again,
+    pages reload.
+13. Settings → Phones: turn phone access on, check the Windows Firewall prompt, the certificate in
+    `certmgr.msc` (Personal, "Mindmill phones"), pair the Android app over Wi-Fi and Tailscale, rename and remove it.
+14. Launch Mindmill twice: the second launch brings the first window forward and exits.
+15. Restart Mindmill (Settings, or a phone's `app.restart`): the engine starts its successor and the window
+    reconnects to it; with unsaved work it asks first.
+16. A session's previews and an Architecture diagram open in WebView2 windows; the diagram follows light and dark.
+17. Usage: after a turn the toolbar shows the fullest window; at a limit the bar shows across screens and every message
+    box locks with when it resets.
+18. Session panes: Open Beside and Open Below from a row's context menu; at ~350 px they stack one below the other.
+19. The update check at launch: with a newer version in the feed the offer shows under the toolbar; Skip This
+    Version hides it.

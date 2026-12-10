@@ -1,0 +1,648 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    x:Class="Mindmill.App.Views.SessionTemplates"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Mindmill.App.Controls"
+    xmlns:views="using:Mindmill.App.Views"
+    xmlns:sessions="using:Mindmill.ViewModels.Sessions"
+    xmlns:voice="using:Mindmill.ViewModels.Voice"
+    xmlns:proto="using:Mindmill.Client.Protocol"
+    xmlns:structure="using:Mindmill.Client.Structure"
+    xmlns:knowledge="using:Mindmill.ViewModels.Knowledge">
+
+    <!-- One row of the conversation: a day line, folded steps, a message (left: Claude and anyone but the user; right: the user), a status. -->
+    <DataTemplate x:Key="ChatRowTemplate" x:DataType="sessions:ChatRowViewModel">
+        <StackPanel Spacing="2" Margin="0,0,0,6">
+            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Day}" HorizontalAlignment="Center" Visibility="{x:Bind views:Ui.VisibleText(Day)}" Margin="0,8,0,4" />
+            <Expander Visibility="{x:Bind IsSteps}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <Expander.Header>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind StepsTitle}" />
+                </Expander.Header>
+                <ItemsRepeater ItemsSource="{x:Bind Steps}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="structure:ToolStep">
+                            <StackPanel Margin="0,0,0,4">
+                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind views:SessionTemplates.StepLine(Tool, Summary)}" />
+                                <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind Command}" Visibility="{x:Bind views:Ui.VisibleText(Command)}" IsTextSelectionEnabled="True" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </Expander>
+            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Text}" Visibility="{x:Bind IsStatus}" HorizontalAlignment="Center" />
+            <!-- A question the user dismissed: on record, small and greyed out. -->
+            <StackPanel Visibility="{x:Bind IsDismissed}" Spacing="2" Margin="0,2" Opacity="0.55">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <FontIcon Glyph="&#xEB90;" FontSize="10" />
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" FontSize="11" FontWeight="SemiBold" Text="{x:Bind sessions:ChatRowViewModel.DismissedTitle}" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" MaxLines="6" TextTrimming="CharacterEllipsis" Text="{x:Bind Text}" />
+            </StackPanel>
+            <Border Style="{StaticResource Card}" Visibility="{x:Bind IsBubble}"
+                    HorizontalAlignment="{x:Bind views:SessionTemplates.SideOf(IsUser)}" MaxWidth="760"
+                    Opacity="{x:Bind views:SessionTemplates.PendingOpacity(IsPending)}"
+                    BorderBrush="{x:Bind views:SessionTemplates.MatchBrush(IsMatch, IsCurrentMatch), Mode=OneWay}">
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.Heading(RoleTitle, SenderGlyph, Time)}" />
+                    <!-- From someone else: folded to a line; click to read it all. -->
+                    <HyperlinkButton Visibility="{x:Bind ShowsFolded, Mode=OneWay}" Command="{x:Bind ToggleCommand}" Padding="0">
+                        <TextBlock Style="{StaticResource Body}" Text="{x:Bind FoldedText}" />
+                    </HyperlinkButton>
+                    <TextBlock Style="{StaticResource Body}" views:Linked.Pieces="{x:Bind Pieces}" IsTextSelectionEnabled="True" Visibility="{x:Bind ShowsFull, Mode=OneWay}" />
+                    <HyperlinkButton Content="Fold" Visibility="{x:Bind views:SessionTemplates.Both(IsFromSomeoneElse, IsExpanded), Mode=OneWay}" Command="{x:Bind ToggleCommand}" Padding="0" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:Ui.Lines(PastOptions)}" Visibility="{x:Bind HasPastOptions}" />
+                    <Button Tag="OpenPreviews" Click="OnCommand" Content="{x:Bind PreviewsTitle}" Visibility="{x:Bind HasPreviews}" />
+                </StackPanel>
+            </Border>
+            <!-- The user's last message while it can be taken back: Cancel and Edit (also Esc). -->
+            <controls:WrapPanel HorizontalAlignment="Right" Visibility="{x:Bind ShowsTakeBack, Mode=OneWay}">
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:ChatRowViewModel.WaitingTitle}" VerticalAlignment="Center" Visibility="{x:Bind WaitsForTurn, Mode=OneWay}" />
+                <HyperlinkButton Tag="TakeBack" Click="OnCommand" Padding="0" ToolTipService.ToolTip="{x:Bind sessions:ChatRowViewModel.TakeBackTooltip}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <FontIcon Glyph="&#xE7A7;" FontSize="12" />
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind sessions:ChatRowViewModel.TakeBackTitle}" />
+                    </StackPanel>
+                </HyperlinkButton>
+            </controls:WrapPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- A session's chat. Its actions sit in the header beside Strategy, in the same plain menu style; rows stay clean. -->
+    <DataTemplate x:Key="ChatTemplate" x:DataType="sessions:ChatViewModel">
+        <Grid RowSpacing="6" KeyDown="OnChatKeyDown">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="2">
+                <HyperlinkButton Content="Back to sessions" Click="OnBack" />
+                <TextBlock Style="{StaticResource SectionHeader}" Text="{x:Bind Title, Mode=OneWay}" />
+                <controls:WrapPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind StateTitle, Mode=OneWay}" VerticalAlignment="Center" />
+                    <ProgressRing IsActive="{x:Bind IsWorking, Mode=OneWay}" Width="16" Height="16" />
+                    <Border Style="{StaticResource Chip}" Visibility="{x:Bind views:Ui.VisibleText(FactoryLine), Mode=OneWay}">
+                        <TextBlock Style="{StaticResource ChipText}" Text="{x:Bind FactoryLine, Mode=OneWay}" />
+                    </Border>
+                    <Border Style="{StaticResource Chip}" Visibility="{x:Bind views:Ui.VisibleText(LandingTitle), Mode=OneWay}" ToolTipService.ToolTip="{x:Bind LandingDetail, Mode=OneWay}">
+                        <TextBlock Style="{StaticResource ChipText}" Text="{x:Bind LandingTitle, Mode=OneWay}" />
+                    </Border>
+                    <DropDownButton Content="{x:Bind StrategyTitle, Mode=OneWay}">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Opening="OnStrategyMenuOpening" />
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <DropDownButton Content="{x:Bind TestTitle, Mode=OneWay}" Visibility="{x:Bind IsBuild, Mode=OneWay}">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Opening="OnTestMenuOpening" />
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <Button Command="{x:Bind ToggleFindCommand}" ToolTipService.ToolTip="Find in this conversation">
+                        <FontIcon Glyph="&#xE721;" FontSize="14" />
+                    </Button>
+                    <DropDownButton Content="Session">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Stop what it's doing" Command="{x:Bind StopCommand}" />
+                                <MenuFlyoutItem Text="Send the last message again" Command="{x:Bind RetryCommand}" />
+                                <MenuFlyoutItem Text="Allow what it was refused" Command="{x:Bind AllowCommand}" />
+                                <MenuFlyoutItem Text="Move to Build" Command="{x:Bind MoveToBuildCommand}" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Archive" Command="{x:Bind ArchiveCommand}">
+                                    <MenuFlyoutItem.CommandParameter>
+                                        <x:Boolean>True</x:Boolean>
+                                    </MenuFlyoutItem.CommandParameter>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Bring Back" Command="{x:Bind RestoreCommand}" />
+                                <MenuFlyoutItem Text="Delete" Command="{x:Bind DeleteCommand}" />
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </controls:WrapPanel>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Spacing="4">
+                <!-- Find in this conversation: a bar in the layout, never over the transcript. -->
+                <controls:WrapPanel Visibility="{x:Bind IsFinding, Mode=OneWay}">
+                    <TextBox PlaceholderText="Find in this conversation" MinWidth="200" Text="{x:Bind FindText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind FindSummary, Mode=OneWay}" VerticalAlignment="Center" />
+                    <Button Command="{x:Bind FindPreviousCommand}" ToolTipService.ToolTip="Previous match"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
+                    <Button Command="{x:Bind FindNextCommand}" ToolTipService.ToolTip="Next match"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
+                    <Button Content="Done" Command="{x:Bind ToggleFindCommand}" />
+                </controls:WrapPanel>
+                <TextBlock Style="{StaticResource Secondary}" Text="Incognito: not saved, nothing from it goes into the knowledge base, and it's gone when you close Mindmill." Visibility="{x:Bind ShowsIncognitoLine, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+                <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+            </StackPanel>
+            <ScrollViewer x:Name="ChatScroll" Grid.Row="2" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="6">
+                    <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource ChatRowTemplate}" Loaded="OnTranscriptLoaded" />
+
+                    <!-- The pull request merged or closed: keep the session, or archive it (and clean up). -->
+                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasPrOffer, Mode=OneWay}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind PrOffer.Text, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind PrOffer.Question, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind PrOffer.Detail, Mode=OneWay}" />
+                            <controls:WrapPanel>
+                                <Button Content="Keep" Command="{x:Bind AnswerPrCommand}" CommandParameter="keep" />
+                                <Button Content="Archive" Command="{x:Bind AnswerPrCommand}" CommandParameter="archive" />
+                                <Button Content="Archive and Clean Up" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerPrCommand}" CommandParameter="cleanUp" Visibility="{x:Bind PrOfferCleansUp, Mode=OneWay}" />
+                            </controls:WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- What it wasn't allowed to run. -->
+                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasDenials, Mode=OneWay}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />
+                            <ItemsRepeater ItemsSource="{x:Bind Denials}">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind}" IsTextSelectionEnabled="True" />
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <Button Content="Allow for That Session" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AllowCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Suggested by this session: each where it would go, Add or Dismiss. -->
+                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasSuggestions, Mode=OneWay}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Suggested by this session" />
+                            <ItemsRepeater ItemsSource="{x:Bind Suggestions}">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="proto:Suggestion">
+                                        <StackPanel Spacing="2" Margin="0,0,0,8">
+                                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
+                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.SuggestionLine(Section, Summary)}" />
+                                            <controls:WrapPanel>
+                                                <Button Content="Add" Tag="AddSuggestion" Click="OnCommand" />
+                                                <Button Content="Dismiss" Tag="DismissSuggestion" Click="OnCommand" />
+                                            </controls:WrapPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- It thinks its work is done: nothing is archived until the user says so. -->
+                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasArchiveAsk, Mode=OneWay}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind sessions:ChatViewModel.ArchiveAskTitle}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:ChatViewModel.ArchiveAskText}" />
+                            <controls:WrapPanel>
+                                <Button Content="Keep It Open" Command="{x:Bind AnswerArchiveCommand}">
+                                    <Button.CommandParameter>
+                                        <x:Boolean>False</x:Boolean>
+                                    </Button.CommandParameter>
+                                </Button>
+                                <Button Content="Archive" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerArchiveCommand}">
+                                    <Button.CommandParameter>
+                                        <x:Boolean>True</x:Boolean>
+                                    </Button.CommandParameter>
+                                </Button>
+                            </controls:WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- It asked through the overview session. -->
+                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasAsk, Mode=OneWay}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Style="{StaticResource Secondary}" Text="Asked you through the overview session" />
+                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind AskQuestion, Mode=OneWay}" />
+                            <ItemsRepeater ItemsSource="{x:Bind AskOptions}" Layout="{StaticResource ChipWrapLayout}">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
+                                        <Button Tag="AnswerAsk" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <TextBlock Style="{StaticResource Secondary}" Text="Or write your answer below. Answering here or in the overview session settles it in both." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- The question it waits on: its options are buttons. A click answers at once; several can be ticked in a multi question. -->
+                    <StackPanel Spacing="6" Visibility="{x:Bind HasChoices, Mode=OneWay}">
+                        <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}">
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
+                                    <Button Tag="Pick" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                        <controls:WrapPanel>
+                            <Button Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendChoicesCommand}" IsEnabled="{x:Bind CanSendChoices, Mode=OneWay}" Visibility="{x:Bind IsMultiChoice, Mode=OneWay}" />
+                        </controls:WrapPanel>
+                    </StackPanel>
+                    <controls:WrapPanel Visibility="{x:Bind CanDismissQuestion, Mode=OneWay}">
+                        <Button Command="{x:Bind DismissQuestionCommand}" ToolTipService.ToolTip="Dismiss this question: it no longer waits for you">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                <TextBlock Text="Dismiss" />
+                            </StackPanel>
+                        </Button>
+                    </controls:WrapPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="3" Spacing="4">
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind QueuedText, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(QueuedText), Mode=OneWay}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind LimitLine, Mode=OneWay}" Visibility="{x:Bind IsLimited, Mode=OneWay}" />
+                <StackPanel Visibility="{x:Bind ShowsIncognitoSwitch, Mode=OneWay}">
+                    <ToggleSwitch Header="Incognito" IsOn="{x:Bind IsIncognito, Mode=OneWay}" Toggled="OnIncognitoToggled" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind IncognitoCaption, Mode=OneWay}" />
+                </StackPanel>
+                <!-- Typing / lists the skills; picking one puts its command in the box. -->
+                <ListView ItemsSource="{x:Bind SkillMatches}" Visibility="{x:Bind ShowsSkills, Mode=OneWay}" MaxHeight="220" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnSkillClick"
+                          ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="proto:SkillInfo">
+                            <StackPanel Margin="0,4">
+                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Command}" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Description}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Loaded="OnComposerLoaded" PlaceholderText="{x:Bind Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200" IsReadOnly="{x:Bind IsLimited, Mode=OneWay}"
+                             Text="{x:Bind Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendCommand}" IsEnabled="{x:Bind CanSend, Mode=OneWay}" VerticalAlignment="Bottom" />
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Page.ChatViewModel" x:DataType="sessions:ChatViewModel">
+        <ContentControl Margin="{StaticResource PageMargin}" Content="{x:Bind}" ContentTemplate="{StaticResource ChatTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </DataTemplate>
+
+    <!-- A clean row: title, state and age, chips, a badge when it needs you, a running shimmer while it works. No actions here; Open Beside and Below are in its context menu. -->
+    <DataTemplate x:Key="SessionRowTemplate" x:DataType="sessions:SessionRowItem">
+        <Button Tag="OpenRow" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"
+                Margin="{x:Bind views:SessionTemplates.Indent(Indent)}" Padding="8,8">
+            <Button.ContextFlyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem Text="Open Beside" Tag="OpenBeside" CommandParameter="{x:Bind}" Click="OnRowMenu" />
+                    <MenuFlyoutItem Text="Open Below" Tag="OpenBelow" CommandParameter="{x:Bind}" Click="OnRowMenu" />
+                </MenuFlyout>
+            </Button.ContextFlyout>
+            <Grid ColumnSpacing="6" RowSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Subtitle}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind WaitsFor}" Visibility="{x:Bind views:Ui.VisibleText(WaitsFor)}" />
+                    <controls:WrapPanel>
+                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind OffersArchive}" ToolTipService.ToolTip="Its work is done: open it to archive it or keep it"><TextBlock Style="{StaticResource ChipText}" Text="Needs you" /></Border>
+                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind Incognito}"><TextBlock Style="{StaticResource ChipText}" Text="Incognito" /></Border>
+                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind views:Ui.VisibleText(LimitText)}"><TextBlock Style="{StaticResource ChipText}" Text="{x:Bind LimitText}" /></Border>
+                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind views:Ui.VisibleText(LandingTitle)}" ToolTipService.ToolTip="{x:Bind LandingDetail}"><TextBlock Style="{StaticResource ChipText}" Text="{x:Bind LandingTitle}" /></Border>
+                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind views:Ui.VisibleText(FactoryText)}"><TextBlock Style="{StaticResource ChipText}" Text="{x:Bind FactoryText}" /></Border>
+                    </controls:WrapPanel>
+                </StackPanel>
+                <InfoBadge Grid.Column="1" Style="{StaticResource Badge}" Visibility="{x:Bind NeedsYou}" VerticalAlignment="Top" />
+                <!-- The running shimmer: in the row's layout, under its text. -->
+                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" IsIndeterminate="True" Visibility="{x:Bind IsWorking}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+            </Grid>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="SessionGroupTemplate" x:DataType="sessions:SessionGroupItem">
+        <StackPanel>
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,16,0,10" Text="{x:Bind Header}" Visibility="{x:Bind views:Ui.Collapsed(Folded)}" />
+            <Expander Header="{x:Bind Header}" Visibility="{x:Bind Folded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource SessionRowTemplate}" />
+            </Expander>
+            <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource SessionRowTemplate}" Visibility="{x:Bind views:Ui.Collapsed(Folded)}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Session panes: one chat, or several side by side and one below the other. The active one is outlined. -->
+    <DataTemplate x:Key="PaneTemplate" x:DataType="sessions:PaneItemViewModel">
+        <Border BorderThickness="2" CornerRadius="{ThemeResource OverlayCornerRadius}" Padding="6" Tapped="OnPaneTapped"
+                BorderBrush="{x:Bind views:SessionTemplates.PaneBrush(IsActive, IsPulsing), Mode=OneWay}">
+            <Grid RowSpacing="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Button HorizontalAlignment="Right" Command="{x:Bind CloseCommand}" Visibility="{x:Bind CanClose}" ToolTipService.ToolTip="Close this pane. A session goes on; find it in the list.">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                </Button>
+                <ContentControl Grid.Row="1" Content="{x:Bind Chat}" ContentTemplate="{StaticResource ChatTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                Visibility="{x:Bind views:Ui.Collapsed(IsEmpty)}" />
+                <TextBlock Grid.Row="1" Style="{StaticResource EmptyState}" Text="Pick a session in the list." Visibility="{x:Bind IsEmpty}" />
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="PanesTemplate" x:DataType="sessions:SessionPanesViewModel">
+        <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            <ItemsRepeater ItemsSource="{x:Bind All}" ItemTemplate="{StaticResource PaneTemplate}">
+                <ItemsRepeater.Layout>
+                    <controls:PaneGridLayout RowCounts="{x:Bind RowCounts, Mode=OneWay}" />
+                </ItemsRepeater.Layout>
+            </ItemsRepeater>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- The detail side of a session list: the chat alone, or the panes when there are several. -->
+    <DataTemplate x:Key="SessionDetailTemplate" x:DataType="sessions:SessionListViewModel">
+        <Grid>
+            <ContentControl Content="{x:Bind Chat, Mode=OneWay}" ContentTemplate="{StaticResource ChatTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                            Visibility="{x:Bind views:Ui.Collapsed(Panes.IsSplit), Mode=OneWay}" />
+            <ContentControl Content="{x:Bind Panes}" ContentTemplate="{StaticResource PanesTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                            Visibility="{x:Bind Panes.IsSplit, Mode=OneWay}" />
+        </Grid>
+    </DataTemplate>
+
+    <!-- ============ Plan → Sessions ============ -->
+    <DataTemplate x:Key="Page.PlanSessionsViewModel" x:DataType="sessions:PlanSessionsViewModel">
+        <controls:AdaptiveSplit Margin="{StaticResource PageMargin}" ListWidth="360" IsDetailShown="{x:Bind views:Ui.Has(Chat), Mode=OneWay}">
+            <Grid RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource PageTitle}" Text="Sessions" />
+                <StackPanel Grid.Row="1" Spacing="4">
+                    <TextBox PlaceholderText="Describe the task, or type / for a skill…" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind NewMessage, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <ToggleSwitch Header="Incognito" IsOn="{x:Bind Incognito, Mode=TwoWay}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind IncognitoCaption, Mode=OneWay}" />
+                    <Button Content="Start a session" Command="{x:Bind StartCommand}" />
+                    <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="2" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsRepeater ItemsSource="{x:Bind Groups}" ItemTemplate="{StaticResource SessionGroupTemplate}" />
+                </ScrollViewer>
+            </Grid>
+            <ContentControl Content="{x:Bind}" ContentTemplate="{StaticResource SessionDetailTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </controls:AdaptiveSplit>
+    </DataTemplate>
+
+    <!-- ============ Build → a scope's sessions, or the archive ============ -->
+    <DataTemplate x:Key="Page.BuildSessionsViewModel" x:DataType="sessions:BuildSessionsViewModel">
+        <controls:AdaptiveSplit Margin="{StaticResource PageMargin}" ListWidth="360" IsDetailShown="{x:Bind views:Ui.Has(Chat), Mode=OneWay}">
+            <Grid RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource PageTitle}" Text="{x:Bind Title}" />
+                <StackPanel Grid.Row="1" Spacing="4">
+                    <StackPanel Spacing="4" Visibility="{x:Bind CanStart}">
+                        <TextBox PlaceholderText="Describe the work" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind Brief, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <controls:WrapPanel>
+                            <CheckBox Content="As a lead with helpers" IsChecked="{x:Bind AsLead, Mode=TwoWay}" />
+                            <NumberBox Header="Helpers" Value="{x:Bind HelpersValue, Mode=TwoWay}" Minimum="1" Maximum="8" SpinButtonPlacementMode="Compact" Visibility="{x:Bind AsLead, Mode=OneWay}" />
+                            <Button Content="Start" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind StartCommand}" VerticalAlignment="Bottom" />
+                        </controls:WrapPanel>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="2" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsRepeater ItemsSource="{x:Bind Groups}" ItemTemplate="{StaticResource SessionGroupTemplate}" />
+                </ScrollViewer>
+            </Grid>
+            <ContentControl Content="{x:Bind}" ContentTemplate="{StaticResource SessionDetailTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </controls:AdaptiveSplit>
+    </DataTemplate>
+
+    <!-- ============ Waiting on you ============ -->
+    <DataTemplate x:Key="NeedsYouCardTemplate" x:DataType="sessions:NeedsYouCardViewModel">
+        <Border Style="{StaticResource Card}">
+            <StackPanel Spacing="6">
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.StepLine(StateTitle, Place)}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Top" Command="{x:Bind DismissCommand}" Visibility="{x:Bind CanDismiss}" ToolTipService.ToolTip="Dismiss this question: it no longer waits for you">
+                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    </Button>
+                </Grid>
+                <controls:WrapPanel Visibility="{x:Bind AsksArchive}">
+                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind sessions:NeedsYouCardViewModel.ArchiveAskLine}" VerticalAlignment="Center" />
+                    <Button Content="Keep It Open" Command="{x:Bind AnswerArchiveCommand}">
+                        <Button.CommandParameter>
+                            <x:Boolean>False</x:Boolean>
+                        </Button.CommandParameter>
+                    </Button>
+                    <Button Content="Archive" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerArchiveCommand}">
+                        <Button.CommandParameter>
+                            <x:Boolean>True</x:Boolean>
+                        </Button.CommandParameter>
+                    </Button>
+                </controls:WrapPanel>
+                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Tail, Mode=OneWay}" Visibility="{x:Bind ShowsTail, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                <StackPanel Spacing="4" Visibility="{x:Bind HasDenials, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />
+                    <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind views:Ui.Lines(Denials), Mode=OneWay}" />
+                    <Button Content="Allow for That Session" Command="{x:Bind AllowCommand}" />
+                </StackPanel>
+                <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
+                            <Button Tag="Pick" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+                <Button Content="Send" Command="{x:Bind SendChoicesCommand}" Visibility="{x:Bind IsMulti, Mode=OneWay}" />
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox PlaceholderText="{x:Bind ReplyPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind Reply, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button Grid.Column="1" Content="Send" Command="{x:Bind SendCommand}" VerticalAlignment="Bottom" />
+                </Grid>
+                <Button Content="Open Session" Command="{x:Bind OpenCommand}" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Page.NeedsYouViewModel" x:DataType="sessions:NeedsYouViewModel">
+        <ScrollViewer Padding="{StaticResource PageMargin}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="6">
+                <TextBlock Style="{StaticResource PageTitle}" Text="Waiting on You" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+                <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+                <Border Style="{StaticResource Card}" Visibility="{x:Bind views:Ui.VisibleText(ProposedFactsText), Mode=OneWay}">
+                    <controls:WrapPanel>
+                        <TextBlock Style="{StaticResource Body}" Text="{x:Bind ProposedFactsText, Mode=OneWay}" VerticalAlignment="Center" />
+                        <Button Content="Open Proposed Facts" Command="{x:Bind OpenProposedFactsCommand}" />
+                    </controls:WrapPanel>
+                </Border>
+                <ItemsRepeater ItemsSource="{x:Bind Factories}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="sessions:FactoryQuestionsRow">
+                            <Border Style="{StaticResource Card}">
+                                <controls:WrapPanel>
+                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" VerticalAlignment="Center" />
+                                    <Button Content="Open Factory" Tag="OpenFactory" Click="OnCommand" />
+                                </controls:WrapPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+                <ItemsRepeater ItemsSource="{x:Bind Cards}" ItemTemplate="{StaticResource NeedsYouCardTemplate}" />
+                <ItemsRepeater ItemsSource="{x:Bind Done}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="sessions:DoneCardViewModel">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
+                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" />
+                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Question}" Visibility="{x:Bind views:Ui.VisibleText(Question)}" />
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Detail}" Visibility="{x:Bind views:Ui.VisibleText(Detail)}" />
+                                    <controls:WrapPanel>
+                                        <Button Content="Keep" Command="{x:Bind AnswerCommand}" CommandParameter="keep" />
+                                        <Button Content="Archive" Command="{x:Bind AnswerCommand}" CommandParameter="archive" />
+                                        <Button Content="Archive and Clean Up" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerCommand}" CommandParameter="cleanUp" Visibility="{x:Bind CanCleanUp}" />
+                                        <Button Content="Open Session" Command="{x:Bind OpenCommand}" />
+                                    </controls:WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- ============ Proposed facts: a place of its own beside Waiting on you ============ -->
+    <DataTemplate x:Key="Page.ProposedFactsViewModel" x:DataType="knowledge:ProposedFactsViewModel">
+        <ScrollViewer Padding="{StaticResource PageMargin}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="6">
+                <TextBlock Style="{StaticResource PageTitle}" Text="Proposed Facts" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Summary, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+                <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+                <ItemsRepeater ItemsSource="{x:Bind Facts}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="proto:PendingFact">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.FactCaption(Scope, IsChange, UpdatesTitle, ProposedBy)}" />
+                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" IsTextSelectionEnabled="True" />
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Reason}" Visibility="{x:Bind views:Ui.VisibleText(Reason)}" />
+                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Question}" Visibility="{x:Bind views:Ui.VisibleText(Question)}" />
+                                    <controls:WrapPanel>
+                                        <Button Content="Approve" Style="{StaticResource AccentButtonStyle}" Tag="Approve" Click="OnCommand" />
+                                        <Button Content="Decline" Tag="Decline" Click="OnCommand" />
+                                    </controls:WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- ============ Assistant ============ -->
+    <DataTemplate x:Key="Page.AssistantViewModel" x:DataType="sessions:AssistantViewModel">
+        <Grid Margin="{StaticResource PageMargin}" RowSpacing="6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="4">
+                <TextBlock Style="{StaticResource PageTitle}" Text="Assistant" />
+                <TextBlock Style="{StaticResource Secondary}" Text="Ask for anything Mindmill can do: start a meeting, make a factory, find what was decided. It asks before risky things." />
+                <Button Content="New conversation" Command="{x:Bind NewConversationCommand}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+            </StackPanel>
+            <ContentControl Grid.Row="1" Content="{x:Bind Chat, Mode=OneWay}" ContentTemplate="{StaticResource ChatTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Grid>
+    </DataTemplate>
+
+    <!-- ============ Voice ============ -->
+    <DataTemplate x:Key="Page.VoiceViewModel" x:DataType="voice:VoiceViewModel">
+        <Grid Margin="{StaticResource PageMargin}" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="4">
+                <TextBlock Style="{StaticResource PageTitle}" Text="Voice" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind EngineLabel, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind Phase, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind PartialText, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+            </StackPanel>
+            <controls:WrapPanel Grid.Row="1">
+                <Button Content="Start talking" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind StartCommand}" Visibility="{x:Bind views:Ui.Collapsed(Active), Mode=OneWay}" />
+                <CheckBox Content="Use Windows speech only" IsChecked="{x:Bind KeylessOnly, Mode=TwoWay}" Visibility="{x:Bind views:Ui.Collapsed(Active), Mode=OneWay}" />
+                <Button Content="Stop speaking" Command="{x:Bind StopSpeakingCommand}" Visibility="{x:Bind Active, Mode=OneWay}" />
+                <Button Content="Pause" Command="{x:Bind PauseCommand}" Visibility="{x:Bind Active, Mode=OneWay}" />
+                <Button Content="Resume" Command="{x:Bind ResumeCommand}" Visibility="{x:Bind Active, Mode=OneWay}" />
+                <Button Content="End" Command="{x:Bind EndCommand}" Visibility="{x:Bind Active, Mode=OneWay}" />
+            </controls:WrapPanel>
+            <ScrollViewer Grid.Row="2" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="6">
+                    <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+                    <ItemsRepeater ItemsSource="{x:Bind Bubbles}">
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="voice:Bubble">
+                                <Border Style="{StaticResource Card}" HorizontalAlignment="{x:Bind views:SessionTemplates.Side(Role)}" MaxWidth="640">
+                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" IsTextSelectionEnabled="True" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                    <ItemsRepeater ItemsSource="{x:Bind Cards}">
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="voice:VoiceActionCard">
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Name}" />
+                                        <TextBlock Style="{StaticResource Body}" Text="{x:Bind Speech}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

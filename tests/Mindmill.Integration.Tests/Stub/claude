@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+# A stand-in for Claude Code in the integration tests: answers --version (as the newest, so the engine picks it),
+# `auth status --json` (signed in), one-shot prompts, and stream-json sessions. A message containing ASK gets a reply
+# ending with a choices block, so the session waits on the user; WRAP UP makes it order its own archiving (`kb crew
+# archive me`, written as the crew order), which the engine turns into a question for the user; SLOW makes the turn
+# take 8 seconds, so a message sent meanwhile waits for it. Every call is logged
+# next to this file.
+import json, os, sys, uuid
+
+here = os.path.dirname(os.path.abspath(__file__))
+args = sys.argv[1:]
+with open(os.path.join(here, "calls.log"), "a") as log:
+    log.write(json.dumps(args) + "\n")
+
+def out(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+if "--version" in args:
+    print("99.0.0 (Claude Code)")
+    sys.exit(0)
+if args[:2] == ["auth", "status"]:
+    print(json.dumps({"loggedIn": True, "email": "stub@example.com", "orgName": "Stub"}))
+    sys.exit(0)
+if "--input-format" not in args:
+    print("Stub answer.")
+    sys.exit(0)
+
+sid = None
+for flag in ("--session-id", "--resume"):
+    if flag in args:
+        sid = args[args.index(flag) + 1]
+sid = sid or str(uuid.uuid4())
+out({"type": "system", "subtype": "init", "session_id": sid, "mcp_servers": []})
+for line in sys.stdin:
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        continue
+    if msg.get("type") == "control_request":
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id")}})
+        continue
+    if msg.get("type") != "user":
+        continue
+    content = msg.get("message", {}).get("content", [])
+    text = " ".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+    if "SLOW" in text:
+        import time
+        time.sleep(8)
+    if "WRAP UP" in text:
+        me, crew = os.environ.get("KB_SESSION_ID", ""), os.environ.get("KB_CREW_DIR", "")
+        if me and crew:
+            orders = os.path.join(crew, "orders")
+            os.makedirs(orders, exist_ok=True)
+            name = uuid.uuid4().hex
+            with open(os.path.join(orders, "." + name + ".tmp"), "w") as f:
+                json.dump({"kind": "archive", "to": me, "from": me}, f)
+            os.replace(os.path.join(orders, "." + name + ".tmp"), os.path.join(orders, name + ".json"))
+        reply = "The work is done."
+    elif "ASK" in text:
+        reply = "Which colour should the button be?\n\n```choices\n- Red\n- Blue\n```"
+    else:
+        reply = "Stub reply: " + text.strip().splitlines()[-1][:120] if text.strip() else "Stub reply."
+    out({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": reply}]}, "session_id": sid})
+    out({"type": "result", "subtype": "success", "is_error": False, "result": reply, "session_id": sid})

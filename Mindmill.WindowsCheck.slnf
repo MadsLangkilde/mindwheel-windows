@@ -1,0 +1,10 @@
+{
+  "solution": {
+    "path": "Mindmill.slnx",
+    "projects": [
+      "src/Mindmill.Client/Mindmill.Client.csproj",
+      "src/Mindmill.ViewModels/Mindmill.ViewModels.csproj",
+      "src/Mindmill.Platform.Windows/Mindmill.Platform.Windows.csproj"
+    ]
+  }
+}

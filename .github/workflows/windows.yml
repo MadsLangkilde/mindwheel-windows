@@ -1,0 +1,51 @@
+# Builds the whole solution (WinUI shell included) and runs the tests on Windows.
+# Written on a Mac and not run yet; see README "First Windows test session".
+name: windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Mindmill.slnx -p:Platform=${{ matrix.platform }}
+
+      - name: Build everything
+        run: dotnet build Mindmill.slnx -c Release --no-restore -p:Platform=${{ matrix.platform }}
+
+      - name: Test (portable layers)
+        if: matrix.platform == 'x64'
+        run: dotnet test Mindmill.Portable.slnf -c Release --logger "trx;LogFileName=results.trx"
+
+      - name: Publish the app (unpackaged, self-contained)
+        if: matrix.platform == 'x64'
+        run: >
+          dotnet publish src/Mindmill.App/Mindmill.App.csproj -c Release -p:Platform=x64 -r win-x64
+          --self-contained true -o artifacts/Mindmill-win-x64
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'x64'
+        with:
+          name: Mindmill-win-x64
+          path: artifacts/Mindmill-win-x64
+
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.platform == 'x64'
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
