@@ -81,3 +81,27 @@ public sealed class ContentDialogs(Window window) : IDialogs
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
     });
 }
+
+/// <summary>Opens a command in a new Windows Terminal tab window, or a console window where Windows Terminal isn't installed.</summary>
+public sealed class WindowsTerminal : ITerminal
+{
+    public void Run(string command, string? directory = null)
+    {
+        var dir = string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : directory;
+        try
+        {
+            var wt = new System.Diagnostics.ProcessStartInfo("wt.exe") { UseShellExecute = false, WorkingDirectory = dir };
+            foreach (var a in new[] { "-w", "new", "-d", dir, "cmd", "/k", command }) wt.ArgumentList.Add(a);
+            System.Diagnostics.Process.Start(wt)?.Dispose();
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            var cmd = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = true, WorkingDirectory = dir };
+            cmd.ArgumentList.Add("/k");
+            cmd.ArgumentList.Add(command);
+            System.Diagnostics.Process.Start(cmd)?.Dispose();
+        }
+    }
+}

@@ -83,6 +83,8 @@ public sealed record TranscriptRow(int Index, string Kind, string Role, string T
     /// <summary>The reply's options as plain lines, when the reply is history (no buttons).</summary>
     public IReadOnlyList<string> Options { get; init; } = [];
     public ChoicePreviews? Previews { get; init; }
+    /// <summary>Pages the reply asks the user to open and share (its <c>```capture</c> blocks).</summary>
+    public IReadOnlyList<string> Captures { get; init; } = [];
     /// <summary>A question the user dismissed: <see cref="Text"/> is its condensed form.</summary>
     public bool Dismissed { get; init; }
     public string? Day { get; init; }
@@ -98,7 +100,7 @@ public static class TranscriptRows
 {
     /// <summary>
     /// The rows of <paramref name="items"/>: tool items folded together, user messages that only answered a reply's
-    /// choices left out and shown as picks on that reply, choices and previews blocks taken out of replies.
+    /// choices left out and shown as picks on that reply, choices, previews and capture blocks taken out of replies.
     /// </summary>
     public static IReadOnlyList<TranscriptRow> Build(IReadOnlyList<ChatItem> items, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
@@ -148,6 +150,7 @@ public static class TranscriptRows
             {
                 From = it.From, Spoken = it.Spoken, Pending = it.Pending, Previews = dismissed ? null : it.Previews, Options = options, Dismissed = dismissed,
                 Picks = picks.TryGetValue(i, out var p) ? p : new HashSet<string>(),
+                Captures = it.Role == "assistant" && !dismissed && it.From is null ? ChoiceBlocks.Captures(it.Text) : [],
             });
         }
         FlushSteps();

@@ -54,6 +54,10 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     public IReadOnlyList<ToolStep> Steps => Row.Steps;
     public bool HasPreviews => Row.Previews is not null;
     public string PreviewsTitle => Row.Previews is { Titles.Count: > 0 } p ? $"Review options ({p.Titles.Count})" : "Review options";
+    /// <summary>Pages the reply asks to see: each opens in the app's own browser to share (<c>session.capture</c>).</summary>
+    public IReadOnlyList<string> Captures => Row.Captures;
+    public bool HasCaptures => Row.Captures.Count > 0;
+    public const string CaptureTitle = "Open and share with Mindmill";
 
     /// <summary>The options of a reply that is history, the picked ones marked.</summary>
     public IReadOnlyList<string> PastOptions => Row.Options.Select(o => Row.Picks.Contains(o) ? "✓ " + o : "· " + o).ToList();
@@ -75,6 +79,14 @@ public sealed partial class ChoiceOptionViewModel(string option) : ObservableObj
     public string Label => ChoiceBlocks.Label(Option);
     public bool Recommended => ChoiceBlocks.IsRecommended(Option);
     [ObservableProperty] private bool _isSelected;
+}
+
+/// <summary>An option of what a background session waits for in Claude Code, answered by its index.</summary>
+public sealed partial class BackgroundOptionViewModel(int index, string label) : ObservableObject
+{
+    public int Index { get; } = index;
+    public string Label { get; } = label;
+    [ObservableProperty] private bool _isEnabled = true;
 }
 
 /// <summary>
@@ -111,10 +123,13 @@ public sealed partial class ChatViewModel : PageViewModel
     public ObservableCollection<StrategyChoice> Strategies { get; } = [];
     public ObservableCollection<ChoiceOptionViewModel> Choices { get; } = [];
     public ObservableCollection<ChoiceOptionViewModel> AskOptions { get; } = [];
+    public ObservableCollection<BackgroundOptionViewModel> BackgroundOptions { get; } = [];
     public ObservableCollection<Suggestion> Suggestions { get; } = [];
     public ObservableCollection<string> Denials { get; } = [];
     public ObservableCollection<SkillInfo> SkillMatches { get; } = [];
     public ObservableCollection<TestTarget> TestTargets { get; } = [];
+    /// <summary>Long pastes waiting above the box as chips; they go after what was typed.</summary>
+    public ObservableCollection<PastedText> Pastes { get; } = [];
 
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private string _state = "";
@@ -148,6 +163,13 @@ public sealed partial class ChatViewModel : PageViewModel
     public const string ArchiveAskTitle = "Archive this session?";
     public const string ArchiveAskText = "It thinks its work is done. Nothing is archived until you say so.";
 
+    /// <summary>It asks to have folders trusted in Claude Code: Trust or Not Now (<c>session.trust</c>).</summary>
+    public bool HasTrustAsk => Session?.TrustAsk is not null;
+    public string TrustAskTitle => Session?.TrustAsk?.Title ?? "";
+    public IReadOnlyList<string> TrustAskFolders => Session?.TrustAsk?.Folders.Select(TrustAsk.Tilde).ToList() ?? [];
+    public string TrustAskCaption => Session?.TrustAsk?.Caption ?? "";
+    public const string TrustNeedsNewerMac = "Update Mindmill on the Mac to answer this here.";
+
     public bool HasAsk => Session?.Asks is not null;
     public string AskQuestion => Session?.Asks?.Question ?? "";
 
@@ -165,7 +187,7 @@ public sealed partial class ChatViewModel : PageViewModel
 
     public bool IsIncognito => Session?.Incognito == true;
     /// <summary>The switch before anything is written; afterwards an incognito session keeps a quiet line.</summary>
-    public bool ShowsIncognitoSwitch => Items.Count == 0 && Session?.Keeping is null or "undecided" or "incognito";
+    public bool ShowsIncognitoSwitch => Items.Count == 0 && !IsBackground && Session?.Keeping is null or "undecided" or "incognito";
     public string IncognitoCaption => IsIncognito
         ? "Not saved, nothing from it goes into the knowledge base, and it's gone when you close Mindmill."
         : "Saved with the first message. Leave it empty and it goes.";
@@ -181,11 +203,32 @@ public sealed partial class ChatViewModel : PageViewModel
     public string? LandingDetail => Session?.Landing?.Detail;
     public string? FactoryLine => Session?.Factory is { } f ? $"From the factory “{f.Name}”" + (f.WorkItem is { } w ? $" · #{w}" : "") : null;
 
+    /// <summary>Claude Code runs it in the background and its lead talks to it: no message box, a card instead.</summary>
+    public bool IsBackground => Session?.Background is not null;
+    public bool ShowsComposer => !IsBackground;
+    public bool CanStopBackground => IsBackground && State != "stopped";
+    /// <summary>What it waits for in Claude Code while blocked: shown with a button per option instead of the plain note.</summary>
+    public BackgroundPrompt? BackgroundPrompt => IsBlocked ? Session?.Background?.Prompt : null;
+    public bool HasBackgroundPrompt => BackgroundPrompt is not null;
+    public bool ShowsBackgroundNote => IsBackground && !HasBackgroundPrompt;
+    public const string BackgroundPromptCaption = "It waits for your answer in Claude Code";
+    public string BackgroundPromptTitle => BackgroundPrompt?.Title ?? "";
+    public bool HasBackgroundPromptTitle => BackgroundPromptTitle.Length > 0;
+    public string BackgroundPromptDetail => BackgroundPrompt?.Detail ?? "";
+    public bool HasBackgroundPromptDetail => BackgroundPromptDetail.Length > 0;
+    public string? BackgroundText => !IsBackground ? null : IsBlocked
+        ? "It waits for you in Claude Code, for a permission or an answer. Open it in a terminal to answer."
+        : $"Claude Code runs this session in the background, and {LeadName} talks to it. Open it in a terminal to write to it yourself.";
+    /// <summary>A session's title by id, from the list the chat is shown beside (for a background session's lead).</summary>
+    public Func<string, string?>? SessionTitle { get; set; }
+    private string LeadName => Session?.Lead is { } lead && SessionTitle?.Invoke(lead) is { Length: > 0 } t ? $"“{t}”" : "the session that started it";
+
     public bool IsLimited => Services.Usage.Limited;
     public string? LimitLine => IsLimited ? Services.Usage.ComposerLine(Session?.LimitStopped == true) : null;
     public bool CanSend => !IsLimited;
 
     public bool ShowsSkills => SkillMatches.Count > 0;
+    public bool HasPastes => Pastes.Count > 0;
     public string FindSummary => FindText.Trim().Length == 0 ? "" : _matches.Count == 0 ? "No matches" : $"{CurrentMatch + 1} of {_matches.Count}";
     public bool HasTestTargets => TestTargets.Count > 0;
     public string TestTitle => IsDelivering ? "Delivering…" : "Test";
@@ -196,14 +239,34 @@ public sealed partial class ChatViewModel : PageViewModel
         Notify(nameof(IsLimited), nameof(LimitLine), nameof(CanSend));
     }
 
-    partial void OnStateChanged(string value) => Notify(nameof(StateTitle), nameof(NeedsYou), nameof(IsBlocked), nameof(IsWorking), nameof(CanDismissQuestion));
+    partial void OnStateChanged(string value)
+    {
+        Notify(nameof(StateTitle), nameof(NeedsYou), nameof(IsBlocked), nameof(IsWorking), nameof(CanDismissQuestion),
+            nameof(CanStopBackground), nameof(BackgroundText), nameof(BackgroundPrompt), nameof(HasBackgroundPrompt), nameof(ShowsBackgroundNote),
+            nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail));
+        UpdateBackgroundOptions();
+    }
+
     partial void OnBusyChanged(bool value) => OnPropertyChanged(nameof(IsWorking));
     partial void OnSpaceChanged(string value) => Notify(nameof(IsPlan), nameof(IsBuild));
     partial void OnIsDeliveringChanged(bool value) => OnPropertyChanged(nameof(TestTitle));
 
-    partial void OnSessionChanged(SessionInfo? value) => Notify(nameof(NeedsYou), nameof(CanTakeBack), nameof(HasAsk), nameof(AskQuestion), nameof(QueuedText), nameof(IsIncognito),
-        nameof(ShowsIncognitoSwitch), nameof(IncognitoCaption), nameof(ShowsIncognitoLine), nameof(PrOffer), nameof(HasPrOffer), nameof(PrOfferCleansUp),
-        nameof(IsArchived), nameof(HasArchiveAsk), nameof(LandingTitle), nameof(LandingDetail), nameof(FactoryLine), nameof(LimitLine), nameof(HasSuggestions), nameof(CanDismissQuestion));
+    partial void OnSessionChanged(SessionInfo? value)
+    {
+        Notify(nameof(NeedsYou), nameof(CanTakeBack), nameof(HasAsk), nameof(AskQuestion), nameof(QueuedText), nameof(IsIncognito),
+            nameof(ShowsIncognitoSwitch), nameof(IncognitoCaption), nameof(ShowsIncognitoLine), nameof(PrOffer), nameof(HasPrOffer), nameof(PrOfferCleansUp),
+            nameof(IsArchived), nameof(HasArchiveAsk), nameof(HasTrustAsk), nameof(TrustAskTitle), nameof(TrustAskFolders), nameof(TrustAskCaption), nameof(LandingTitle), nameof(LandingDetail), nameof(FactoryLine), nameof(LimitLine), nameof(HasSuggestions), nameof(CanDismissQuestion),
+            nameof(IsBackground), nameof(ShowsComposer), nameof(CanStopBackground), nameof(BackgroundText), nameof(BackgroundPrompt), nameof(HasBackgroundPrompt), nameof(ShowsBackgroundNote),
+            nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail));
+        UpdateBackgroundOptions();
+    }
+
+    private void UpdateBackgroundOptions()
+    {
+        var options = BackgroundPrompt?.Options ?? [];
+        if (BackgroundOptions.Select(o => o.Label).SequenceEqual(options)) return;
+        Replace(BackgroundOptions, options.Select((o, i) => new BackgroundOptionViewModel(i, o)));
+    }
 
     partial void OnDraftChanged(string value) => UpdateSkills();
     partial void OnFindTextChanged(string value) => Find(0);
@@ -291,7 +354,9 @@ public sealed partial class ChatViewModel : PageViewModel
     [RelayCommand]
     private async Task SendAsync()
     {
-        var text = Draft.Trim();
+        var typed = Draft.Trim();
+        var pastes = Pastes.ToList();
+        var text = PastedText.Message(typed, pastes);
         if (text.Length == 0) return;
         if (IsLimited)
         {
@@ -299,16 +364,40 @@ public sealed partial class ChatViewModel : PageViewModel
             return;
         }
         Draft = "";
-        await SendTextAsync(text, restoreDraft: true);
+        SetPastes([]);
+        if (await SendTextAsync(text, restoreDraft: false, pastes.Count > 0 ? PastedText.Display(typed, pastes) : null)) return;
+        Draft = typed;
+        SetPastes(pastes);
     }
 
-    private async Task<bool> SendTextAsync(string text, bool restoreDraft)
+    /// <summary>
+    /// Text pasted into the box: a long one (8 lines or more, or 800 characters or more) becomes a chip above it
+    /// instead of filling it. Returns whether it took the text.
+    /// </summary>
+    public bool TakePaste(string text)
     {
-        _log.AddPending(text);
+        if (!PastedText.IsLong(text)) return false;
+        SetPastes([.. Pastes, new PastedText(text)]);
+        return true;
+    }
+
+    [RelayCommand] private void RemovePaste(PastedText paste) => SetPastes(Pastes.Where(p => p != paste).ToList());
+
+    private void SetPastes(IReadOnlyList<PastedText> pastes)
+    {
+        Replace(Pastes, pastes);
+        OnPropertyChanged(nameof(HasPastes));
+    }
+
+    /// <summary><paramref name="display"/>: what the conversation shows instead of <paramref name="text"/>.</summary>
+    private async Task<bool> SendTextAsync(string text, bool restoreDraft, string? display = null)
+    {
+        var shown = display ?? text;
+        _log.AddPending(shown);
         Show();
         try
         {
-            await Api.SessionSendAsync(SessionId, text);
+            await Api.SessionSendAsync(SessionId, text, display: display);
             Busy = true;
             Replace(Choices, []);
             OnPropertyChanged(nameof(HasChoices));
@@ -316,7 +405,7 @@ public sealed partial class ChatViewModel : PageViewModel
         }
         catch (Exception e)
         {
-            _log.DropPending(text);
+            _log.DropPending(shown);
             if (restoreDraft) Draft = text;
             Show();
             Services.Notices.Problem(e);
@@ -374,6 +463,56 @@ public sealed partial class ChatViewModel : PageViewModel
         catch (Exception e)
         {
             Services.Notices.Problem(e);
+        }
+    }
+
+    /// <summary>Trust (true) or Not Now (false), for a session that asks to have folders trusted in Claude Code.</summary>
+    [RelayCommand]
+    private async Task AnswerTrustAsync(bool trust)
+    {
+        try
+        {
+            await Api.TrustAnswerAsync(SessionId, trust);
+            await LoadAsync();
+        }
+        catch (RemoteException e) when (e.IsUnknownMethod)
+        {
+            Services.Notices.Show(TrustNeedsNewerMac, NoticeKind.Problem);
+        }
+        catch (Exception e)
+        {
+            Services.Notices.Problem(e);
+        }
+    }
+
+    /// <summary>
+    /// Picks an option of what a background session waits for in Claude Code. The options stay disabled while it runs;
+    /// <c>gone</c> (it no longer waits for it) just reloads.
+    /// </summary>
+    [RelayCommand]
+    private async Task AnswerBackgroundAsync(BackgroundOptionViewModel option)
+    {
+        foreach (var o in BackgroundOptions) o.IsEnabled = false;
+        try
+        {
+            await Api.BackgroundAnswerAsync(SessionId, option.Index);
+            await LoadAsync();
+        }
+        catch (RemoteException e) when (e.Code == "gone")
+        {
+            await LoadAsync();
+        }
+        catch (RemoteException e) when (e.IsUnknownMethod)
+        {
+            Services.Notices.Show(TrustNeedsNewerMac, NoticeKind.Problem);
+        }
+        catch (Exception e)
+        {
+            Services.Notices.Problem(e);
+        }
+        finally
+        {
+            foreach (var o in BackgroundOptions) o.IsEnabled = true;
         }
     }
 
@@ -440,6 +579,9 @@ public sealed partial class ChatViewModel : PageViewModel
     {
         if (row.Row.Previews is { } p) Services.Navigator.OpenPreview(p.Id, "index.html", "Options");
     }
+
+    /// <summary>A page a reply's capture block asks for, in the app's own browser to sign in and share.</summary>
+    [RelayCommand] private void OpenCapture(string url) => Services.Navigator.OpenCapture(SessionId, url);
 
     // MARK: Suggestions, keeping, the pull request's outcome
 
@@ -562,6 +704,26 @@ public sealed partial class ChatViewModel : PageViewModel
         catch (RemoteException e) when (e.IsUnknownMethod)
         {
             await RunActionAsync("session.stop", Wire.Of(("id", SessionId)), reload: false);
+        }
+        catch (Exception e)
+        {
+            Services.Notices.Problem(e);
+        }
+    }
+
+    /// <summary>A background session opens in a terminal with Claude Code's attach command, where the user can write to it.</summary>
+    [RelayCommand]
+    private void OpenInTerminal()
+    {
+        if (Session?.Background is not { } b) return;
+        if (Services.Terminal is not { } terminal)
+        {
+            Services.Notices.Show($"To write to it yourself, run {b.Attach} in a terminal.");
+            return;
+        }
+        try
+        {
+            terminal.Run(b.Attach);
         }
         catch (Exception e)
         {

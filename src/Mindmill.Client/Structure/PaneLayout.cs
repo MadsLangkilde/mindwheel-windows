@@ -80,12 +80,29 @@ public sealed class PaneLayout
         return true;
     }
 
-    /// <summary>A session placed on a pane: beside, above or below it, or in its place. One already in a pane moves.</summary>
+    /// <summary>
+    /// A session placed on a pane: beside, above or below it, or in its place. One already in a pane moves. Placed
+    /// beside, the pane it was placed on stays the main one, so the next pick goes there; placed on the edge of its own
+    /// pane, it moves to that side and an empty pane takes the other, as the main one, for the next pick.
+    /// </summary>
     public void Drop(string item, Guid target, PaneEdge where)
     {
         if (PaneShowing(item) is { } from)
         {
-            if (from.Id == target) return;
+            if (from.Id == target)
+            {
+                if (where == PaneEdge.Replace || Position(target) is not var (fr, fc)) return;
+                var fresh = new Pane(Guid.NewGuid(), null);
+                switch (where)
+                {
+                    case PaneEdge.Leading: _rows[fr].Insert(fc + 1, fresh); break;
+                    case PaneEdge.Trailing: _rows[fr].Insert(fc, fresh); break;
+                    case PaneEdge.Top: _rows.Insert(fr + 1, [fresh]); break;
+                    case PaneEdge.Bottom: _rows.Insert(fr, [fresh]); break;
+                }
+                Active = fresh.Id;
+                return;
+            }
             if (where == PaneEdge.Replace)
             {
                 var old = Panes.FirstOrDefault(p => p.Id == target)?.Item;
@@ -107,10 +124,10 @@ public sealed class PaneLayout
             case PaneEdge.Top: _rows.Insert(r, [pane]); break;
             case PaneEdge.Bottom: _rows.Insert(r + 1, [pane]); break;
         }
-        Active = pane.Id;
+        Active = target;
     }
 
-    /// <summary>Opens a session beside or below the main pane.</summary>
+    /// <summary>Opens a session beside or below the main pane, which stays the main one.</summary>
     public void Open(string item, PaneEdge where) => Drop(item, Active, where);
 
     /// <summary>Closes a pane; what it showed goes on in the list.</summary>

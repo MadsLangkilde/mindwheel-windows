@@ -120,7 +120,7 @@ public abstract partial class SessionListViewModel : PageViewModel
     {
         Chat = chat;
         if (id is not null) SelectedId = id;
-    });
+    }, titleOf: id => Groups.SelectMany(g => g.Rows).FirstOrDefault(r => r.Session.Id == id)?.Title);
     private SessionPanesViewModel? _panes;
 
     protected static string Subtitle(SessionInfo s, DateTimeOffset now)

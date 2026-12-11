@@ -266,6 +266,7 @@ public class RealEngineParityTests
         public void OpenUrl(string url) => Log.Add("url:" + url);
         public void OpenPreview(string delivery, string path, string title) => Log.Add("preview:" + delivery);
         public void OpenDiagram(string source, string title) { }
+        public void OpenCapture(string session, string url) { }
     }
 
     [EngineFact]

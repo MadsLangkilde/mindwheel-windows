@@ -101,7 +101,32 @@ public static class ChoiceBlocks
         return null;
     }
 
-    /// <summary>The reply without its choices, strategy and previews blocks, for views that draw them themselves.</summary>
+    /// <summary>
+    /// The links of a reply's <c>```capture</c> blocks: pages Claude can't open, for the user to open in the app's own
+    /// browser, where they are signed in, and share (<c>session.capture</c>). As KBCore's MarkdownBlocks.captures.
+    /// </summary>
+    public static IReadOnlyList<string> Captures(string markdown)
+    {
+        var urls = new List<string>();
+        var inCapture = false;
+        foreach (var line in markdown.Replace("\r\n", "\n").Split('\n'))
+        {
+            var t = line.Trim();
+            if (inCapture)
+            {
+                if (t.StartsWith("```", StringComparison.Ordinal)) inCapture = false;
+                else if (t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) urls.Add(t);
+                continue;
+            }
+            if (t.StartsWith("```", StringComparison.Ordinal) && IsCaptureFence(t)) inCapture = true;
+        }
+        return urls;
+    }
+
+    private static bool IsCaptureFence(string trimmed) =>
+        trimmed[3..].Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() == "capture";
+
+    /// <summary>The reply without its choices, strategy, previews and capture blocks, for views that draw them themselves.</summary>
     public static string WithoutBlocks(string markdown)
     {
         var out_ = new List<string>();
@@ -117,7 +142,7 @@ public static class ChoiceBlocks
             if (t.StartsWith("```", StringComparison.Ordinal))
             {
                 var info = t[3..].Trim().ToLowerInvariant();
-                if (new[] { "choices", "previews", "preview", "strategy" }.Any(info.StartsWith))
+                if (new[] { "choices", "previews", "preview", "strategy" }.Any(info.StartsWith) || IsCaptureFence(t))
                 {
                     skipping = true;
                     continue;

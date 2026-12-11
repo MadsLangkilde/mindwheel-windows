@@ -86,9 +86,13 @@ public sealed class ParityTests
         layout.Left += left.Add;
         layout.Picked("a");
         layout.Open("b", PaneEdge.Trailing);
+        Assert.Equal("a", layout.ActiveItem);
         layout.Open("c", PaneEdge.Bottom);
         Assert.Equal([["a", "b"], ["c"]], layout.Saved.Select(r => r.ToList()));
+        Assert.Equal("a", layout.ActiveItem);
+        layout.Picked("c");
         Assert.Equal("c", layout.ActiveItem);
+        Assert.Equal("c", layout.Pulse);
         layout.Picked("a");
         Assert.Equal("a", layout.ActiveItem);
         Assert.Equal("a", layout.Pulse);
@@ -106,6 +110,72 @@ public sealed class ParityTests
         Assert.Equal(PaneEdge.Leading, PaneDrop.At(5, 50, 100, 100));
         Assert.Equal(PaneEdge.Replace, PaneDrop.At(50, 50, 100, 100));
         Assert.Equal(PaneEdge.Bottom, PaneDrop.At(50, 95, 100, 100));
+    }
+
+    [Fact]
+    public void DroppingASessionOnItsOwnPaneEdgeSplitsIt()
+    {
+        var layout = new PaneLayout();
+        layout.Picked("a");
+        layout.Drop("a", layout.Active, PaneEdge.Trailing);
+        Assert.Equal([["", "a"]], layout.Saved.Select(r => r.ToList()));
+        Assert.Null(layout.ActiveItem);
+        layout.Picked("b");
+        Assert.Equal([["b", "a"]], layout.Saved.Select(r => r.ToList()));
+        layout.Drop("b", layout.Panes[0].Id, PaneEdge.Bottom);
+        Assert.Equal([[""], ["b", "a"]], layout.Saved.Select(r => r.ToList()));
+        Assert.Null(layout.ActiveItem);
+        layout.Drop("b", layout.PaneShowing("b")!.Id, PaneEdge.Replace);
+        Assert.Null(layout.ActiveItem);
+    }
+
+    [Fact]
+    public void SessionInfoReadsATrustAsk()
+    {
+        var s = SessionInfo.Parse(Wire.ParseObject("""
+            {"id":"t1","state":"waiting","trustAsk":{"folders":["/Users/me/projects/app","/opt/work"],"why":"To start a background session"}}
+            """)!);
+        Assert.Equal(["/Users/me/projects/app", "/opt/work"], s.TrustAsk!.Folders);
+        Assert.Equal("Trust these folders in Claude Code?", s.TrustAsk.Title);
+        Assert.StartsWith("To start a background session. Claude Code can then run sessions there", s.TrustAsk.Caption);
+        var one = SessionInfo.Parse(Wire.ParseObject("""{"id":"t2","trustAsk":{"folders":["/opt/work"]}}""")!).TrustAsk!;
+        Assert.Equal("Trust this folder in Claude Code?", one.Title);
+        Assert.StartsWith("Claude Code can then", one.Caption);
+        Assert.Null(SessionInfo.Parse(Wire.ParseObject("""{"id":"t3","trustAsk":{"folders":[]}}""")!).TrustAsk);
+        Assert.Null(SessionInfo.Parse(Wire.ParseObject("""{"id":"t4"}""")!).TrustAsk);
+        Assert.Equal("~/projects/app", TrustAsk.Tilde("/Users/me/projects/app"));
+        Assert.Equal("~", TrustAsk.Tilde("/Users/me"));
+        Assert.Equal("/opt/work", TrustAsk.Tilde("/opt/work"));
+    }
+
+    [Fact]
+    public void SessionInfoReadsABackgroundSession()
+    {
+        var s = SessionInfo.Parse(Wire.ParseObject("""
+            {"id":"bg:1","title":"ios","space":"build","role":"member","lead":"s1","state":"blocked",
+             "background":{"id":"a1b2","name":"ios","attach":"claude attach a1b2"}}
+            """)!);
+        Assert.Equal(new BackgroundRun("a1b2", "ios", "claude attach a1b2"), s.Background);
+        Assert.Equal("s1", s.Lead);
+        Assert.Equal("claude attach x9", SessionInfo.Parse(Wire.ParseObject("""{"id":"m","background":{"id":"x9"}}""")!).Background!.Attach);
+        Assert.Null(SessionInfo.Parse(Wire.ParseObject("""{"id":"m"}""")!).Background);
+    }
+
+    [Fact]
+    public void BackgroundPromptsSayWhatTheyWaitFor()
+    {
+        var s = SessionInfo.Parse(Wire.ParseObject("""
+            {"id":"bg:1","state":"blocked","background":{"id":"a1b2","name":"ios",
+             "prompt":{"title":"Allow Bash?","detail":"./gradlew assembleDebug","options":["Yes","Yes, and don't ask again","No"]}}}
+            """)!);
+        var p = s.Background!.Prompt!;
+        Assert.Equal("Allow Bash?", p.Title);
+        Assert.Equal("./gradlew assembleDebug", p.Detail);
+        Assert.Equal(["Yes", "Yes, and don't ask again", "No"], p.Options);
+        var bare = SessionInfo.Parse(Wire.ParseObject("""{"id":"m","background":{"id":"x","prompt":{"title":"Use the new MCP server?","options":["Use it","Not now"]}}}""")!);
+        Assert.Equal("", bare.Background!.Prompt!.Detail);
+        Assert.Null(SessionInfo.Parse(Wire.ParseObject("""{"id":"m","background":{"id":"x"}}""")!).Background!.Prompt);
+        Assert.Null(SessionInfo.Parse(Wire.ParseObject("""{"id":"m","background":{"id":"x","prompt":{}}}""")!).Background!.Prompt);
     }
 
     [Fact]
@@ -263,5 +333,32 @@ public sealed class ArchiveAskAndDismissedTests
         Assert.False(TextLinks.HasLinks("No address here."));
         Assert.Equal("(https://example.com)", string.Concat(TextLinks.Split("(https://example.com)").Select(p => p.Text)));
         Assert.Equal(new Uri("https://example.com"), TextLinks.Split("(https://example.com)")[1].Link);
+    }
+
+    [Fact]
+    public void LongPastesBecomeChipsAndGoAfterTheTypedText()
+    {
+        var nine = string.Join("\r\n", Enumerable.Range(1, 9).Select(n => $"line {n}"));
+        Assert.True(PastedText.IsLong(nine));
+        Assert.True(PastedText.IsLong(new string('x', 800)));
+        Assert.False(PastedText.IsLong("one\ntwo\nthree"));
+        Assert.Equal(0, PastedText.LineCount("\n\n"));
+        Assert.Equal("Pasted text · 1 line", new PastedText("\nonly\n").Label);
+        var paste = new PastedText("\n" + nine + "\n");
+        Assert.Equal("Pasted text · 9 lines", paste.Label);
+        Assert.Equal("Look at this\n\n" + nine.Replace("\r\n", "\n"), PastedText.Message("  Look at this \n", [paste]));
+        Assert.Equal("Look at this\n📋 Pasted text · 9 lines", PastedText.Display("Look at this", [paste]));
+        Assert.Equal("📋 Pasted text · 9 lines", PastedText.Display("  ", [paste]));
+    }
+
+    [Fact]
+    public void CaptureBlocksGiveLinksAndLeaveTheReply()
+    {
+        const string reply = "I can't open that page.\n\n```capture\nhttps://dev.azure.com/x/wiki\n  https://example.com/b  \nnot a link\n```";
+        Assert.Equal(["https://dev.azure.com/x/wiki", "https://example.com/b"], ChoiceBlocks.Captures(reply));
+        Assert.Equal("I can't open that page.", ChoiceBlocks.WithoutBlocks(reply));
+        Assert.Empty(ChoiceBlocks.Captures("```swift\nhttps://x.y\n```"));
+        var rows = TranscriptRows.Build([new ChatItem("assistant", reply)], DateTimeOffset.UtcNow);
+        Assert.Equal(2, rows.Single().Captures.Count);
     }
 }

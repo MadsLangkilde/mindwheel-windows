@@ -99,6 +99,10 @@ public sealed record SessionInfo(
     /// <summary>A usage limit stopped it; it carries on by itself at <see cref="ResumesAt"/>.</summary>
     public bool LimitStopped { get; init; }
     public DateTimeOffset? ResumesAt { get; init; }
+    /// <summary>Claude Code runs it in the background, started by a project's skill; its lead talks to it.</summary>
+    public BackgroundRun? Background { get; init; }
+    /// <summary>It asked to have folders trusted in Claude Code, which <c>claude --bg</c> needs (<c>session.trust</c>).</summary>
+    public TrustAsk? TrustAsk { get; init; }
 
     public static SessionInfo Parse(JsonObject o) => new(
         o.Text("id") ?? "", o.Str("title") ?? "Session", o.Str("space") ?? "plan", o.Str("role") ?? "", o.Str("state") ?? "",
@@ -121,7 +125,59 @@ public sealed record SessionInfo(
         PrOutcome = o.Obj("prOutcome") is { } p ? Protocol.PrOutcome.Parse(p) : null,
         LimitStopped = o.Bool("limitStopped") == true,
         ResumesAt = o.Double("resumesAt") is { } r and > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)(r * 1000)) : null,
+        Background = BackgroundRun.Parse(o.Obj("background")),
+        TrustAsk = Protocol.TrustAsk.Parse(o.Obj("trustAsk")),
     };
+}
+
+/// <summary>
+/// A session Claude Code runs in the background (<c>claude --bg</c>): <see cref="Attach"/> opens it in a terminal. While
+/// it is blocked, <see cref="Prompt"/> says what it waits for in Claude Code.
+/// </summary>
+public sealed record BackgroundRun(string Id, string Name, string Attach, BackgroundPrompt? Prompt = null)
+{
+    public static BackgroundRun? Parse(JsonObject? o) =>
+        o?.Text("id") is { Length: > 0 } id
+            ? new(id, o.Str("name") ?? "", o.Str("attach") ?? "claude attach " + id, BackgroundPrompt.Parse(o.Obj("prompt")))
+            : null;
+}
+
+/// <summary><c>background.prompt</c>: a permission, a new MCP server or a question; answered by the option's index (<c>session.backgroundAnswer</c>).</summary>
+public sealed record BackgroundPrompt(string Title, string Detail, IReadOnlyList<string> Options)
+{
+    public static BackgroundPrompt? Parse(JsonObject? o)
+    {
+        if (o is null) return null;
+        var title = o.Str("title")?.Trim() ?? "";
+        var options = o.Strings("options");
+        if (title.Length == 0 && options.Count == 0) return null;
+        return new(title, o.Str("detail")?.Trim() ?? "", options);
+    }
+}
+
+/// <summary><c>trustAsk</c> on a session: the folders to trust in Claude Code, and why.</summary>
+public sealed record TrustAsk(IReadOnlyList<string> Folders, string Why)
+{
+    public string Title => Folders.Count == 1 ? "Trust this folder in Claude Code?" : "Trust these folders in Claude Code?";
+
+    public string Caption => (Why.Length == 0 ? "" : Why + ". ") +
+        "Claude Code can then run sessions there that read and change its files, as the trust prompt in a terminal allows.";
+
+    public static TrustAsk? Parse(JsonObject? o)
+    {
+        if (o is null) return null;
+        var folders = o.Strings("folders").Where(f => !string.IsNullOrWhiteSpace(f)).ToList();
+        return folders.Count == 0 ? null : new TrustAsk(folders, o.Str("why")?.Trim() ?? "");
+    }
+
+    /// <summary>/Users/me/projects/app as ~/projects/app.</summary>
+    public static string Tilde(string path)
+    {
+        if (!path.StartsWith("/Users/", StringComparison.Ordinal)) return path;
+        var slash = path.IndexOf('/', "/Users/".Length);
+        if (slash < 0) return path.Length > "/Users/".Length ? "~" : path;
+        return slash == "/Users/".Length ? path : "~" + path[slash..];
+    }
 }
 
 public sealed record OverviewAsk(string Question, IReadOnlyList<string> Options);

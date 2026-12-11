@@ -43,6 +43,8 @@ public interface INavigator
     void OpenPreview(string delivery, string path, string title);
     /// <summary>A diagram (Mermaid source) larger, in a window of its own to zoom and move around.</summary>
     void OpenDiagram(string source, string title);
+    /// <summary>A page a reply asks to see, in the app's own browser where the user can sign in, with Share with Mindmill (<c>session.capture</c>).</summary>
+    void OpenCapture(string session, string url);
 }
 
 /// <summary>
@@ -62,6 +64,13 @@ public interface ISecretStore
 public interface IDesktopIntegration
 {
     void Apply(bool keepWorkingInBackground, bool startAtLogin, bool toasts);
+}
+
+/// <summary>Runs a command in a terminal window of its own, where the user can type to it.</summary>
+public interface ITerminal
+{
+    /// <summary>Opens a new terminal window in <paramref name="directory"/> (the user's folder when null) running <paramref name="command"/>.</summary>
+    void Run(string command, string? directory = null);
 }
 
 /// <summary>Everything a page view model needs, made once by the shell.</summary>
@@ -91,6 +100,8 @@ public sealed class AppServices
 
     /// <summary>Set by the Windows app; null in tests and on other platforms.</summary>
     public IDesktopIntegration? Desktop { get; set; }
+    /// <summary>Set by the Windows app; null in tests and on other platforms.</summary>
+    public ITerminal? Terminal { get; set; }
     public MindmillApi Api { get; }
     public IEventSource Events { get; }
     public IUiDispatcher Ui { get; }

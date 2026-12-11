@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Mindmill.Client.Protocol;
 using Mindmill.ViewModels.Sessions;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Mindmill.App.Views;
 
@@ -51,6 +52,10 @@ public sealed partial class SessionTemplates : ResourceDictionary
         : active ? (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]
         : new SolidColorBrush(Colors.Transparent);
 
+    /// <summary>A background session's note: in the caution colour while it waits for the user in Claude Code.</summary>
+    public static Brush BackgroundNoteBrush(bool blocked) =>
+        (Brush)Application.Current.Resources[blocked ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"];
+
     public static string RoleTitle(string role) => role switch
     {
         "user" => "You",
@@ -79,6 +84,30 @@ public sealed partial class SessionTemplates : ResourceDictionary
         }
         chat.ComposerFocusRequested += Focus;
         box.Unloaded += (_, _) => chat.ComposerFocusRequested -= Focus;
+    }
+
+    /// <summary>A long paste becomes a chip above the box (<see cref="ChatViewModel.TakePaste"/>); a short one goes in as usual.</summary>
+    private async void OnComposerPaste(object sender, TextControlPasteEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: ChatViewModel chat } box || box.IsReadOnly) return;
+        var content = Clipboard.GetContent();
+        if (!content.Contains(StandardDataFormats.Text)) return;
+        e.Handled = true;
+        string text;
+        try
+        {
+            text = await content.GetTextAsync();
+        }
+        catch (Exception ex)
+        {
+            App.Shell?.Notices.Problem(ex);
+            return;
+        }
+        if (chat.TakePaste(text)) return;
+        var start = box.SelectionStart;
+        var kept = box.Text.Length - box.SelectionLength;
+        box.SelectedText = text;
+        box.Select(start + box.Text.Length - kept, 0);
     }
 
     /// <summary>Esc anywhere in a session: closes the find bar first, else takes back the last message (Cancel and Edit).</summary>
@@ -125,12 +154,15 @@ public sealed partial class SessionTemplates : ResourceDictionary
     }
 
     /// Opens a conversation at its newest message and stays there as messages arrive, unless the user scrolled up.
+    /// Nothing moves it while the user scrolls; following stops a real scroll away from the end and starts again only
+    /// at the end, so the two never fight over the position.
     private static void KeepAtEnd(ItemsRepeater repeater, ChatViewModel chat)
     {
         DependencyObject? node = repeater;
         while (node is not null and not ScrollViewer) node = VisualTreeHelper.GetParent(node);
         if (node is not ScrollViewer scroll) return;
         var atEnd = true;
+        var scrolling = false;
         void ToEnd() => repeater.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             scroll.UpdateLayout();
@@ -138,11 +170,14 @@ public sealed partial class SessionTemplates : ResourceDictionary
         });
         void Viewed(object? _, ScrollViewerViewChangedEventArgs e)
         {
-            if (!e.IsIntermediate) atEnd = scroll.VerticalOffset >= scroll.ScrollableHeight - 24;
+            scrolling = e.IsIntermediate;
+            var gap = scroll.ScrollableHeight - scroll.VerticalOffset;
+            atEnd = atEnd ? gap < 60 : gap < 6;
         }
         void Changed(object? _, NotifyCollectionChangedEventArgs e)
         {
-            if (atEnd || e.Action == NotifyCollectionChangedAction.Reset) { atEnd = true; ToEnd(); }
+            if (e.Action == NotifyCollectionChangedAction.Reset) { atEnd = true; ToEnd(); }
+            else if (atEnd && !scrolling) ToEnd();
         }
         scroll.ViewChanged += Viewed;
         chat.Rows.CollectionChanged += Changed;

@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
         shell.Usage.PropertyChanged += (_, _) => ShowUsage();
         shell.PreviewRequested += (delivery, path, title) => WebWindows.OpenPreview(shell.Services.Api, delivery, path, title);
         shell.DiagramRequested += (source, title) => WebWindows.OpenDiagram(source, title, IsDark);
+        shell.CaptureRequested += (session, url) => WebWindows.OpenCapture(shell.Services.Api, session, url);
         BuildSidebar();
         ShowConnection();
         ShowNotice();

@@ -38,6 +38,7 @@ internal sealed class FakeNavigator : INavigator
     public void OpenUrl(string url) => Log.Add("url:" + url);
     public void OpenPreview(string delivery, string path, string title) => Log.Add($"preview:{delivery}/{path}");
     public void OpenDiagram(string source, string title) => Log.Add("diagram:" + title);
+    public void OpenCapture(string session, string url) => Log.Add($"capture:{session}/{url}");
 }
 
 internal sealed class FakeSecrets : ISecretStore

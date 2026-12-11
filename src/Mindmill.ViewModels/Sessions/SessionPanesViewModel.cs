@@ -39,11 +39,13 @@ public sealed class SessionPanesViewModel : ObservableObject, IDisposable
     private readonly Action<ChatViewModel?, string?> _activeChanged;
     private readonly Dictionary<string, ChatViewModel> _chats = [];
     private readonly Dictionary<string, SessionInfo> _sessions = [];
+    private readonly Func<string, string?>? _titleOf;
 
-    public SessionPanesViewModel(AppServices services, Action<ChatViewModel?, string?> activeChanged, PaneLayout? layout = null)
+    public SessionPanesViewModel(AppServices services, Action<ChatViewModel?, string?> activeChanged, PaneLayout? layout = null, Func<string, string?>? titleOf = null)
     {
         _services = services;
         _activeChanged = activeChanged;
+        _titleOf = titleOf;
         Layout = layout ?? new PaneLayout();
     }
 
@@ -117,7 +119,7 @@ public sealed class SessionPanesViewModel : ObservableObject, IDisposable
         if (id is null) return null;
         if (_chats.TryGetValue(id, out var c)) return c;
         var s = _sessions.GetValueOrDefault(id);
-        c = new ChatViewModel(_services, id, s?.Title ?? "Session", s?.Space ?? "plan");
+        c = new ChatViewModel(_services, id, s?.Title ?? "Session", s?.Space ?? "plan") { SessionTitle = _titleOf };
         _chats[id] = c;
         _ = c.LoadAsync();
         return c;

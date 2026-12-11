@@ -308,5 +308,6 @@ public class RealEngineBuildTests
         public void OpenUrl(string url) { }
         public void OpenPreview(string delivery, string path, string title) { }
         public void OpenDiagram(string source, string title) { }
+        public void OpenCapture(string session, string url) { }
     }
 }

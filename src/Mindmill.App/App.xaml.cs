@@ -79,6 +79,7 @@ public partial class App : Application, Mindmill.ViewModels.Infrastructure.IDesk
         Shell = new ShellViewModel(rpc, rpc.Events, ui, new ContentDialogs(_window), _connection, _voice,
             target => services.OpenAsync(target), frames: rpc, secrets: new CredentialSecretStore(), microphone: microphone);
         Shell.Services.Desktop = this;
+        Shell.Services.Terminal = new WindowsTerminal();
         Shell.BringToFront += ShowWindow;
         _connection.StateChanged += s =>
         {

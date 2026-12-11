@@ -52,8 +52,13 @@ public sealed partial class MindmillApi(IRpc rpc, ActionRunner actions)
 
     public Task<JsonObject> SessionGetAsync(string id, int since, CancellationToken ct = default) => Call("session.get", Wire.Of(("id", id), ("since", since)), ct);
 
-    public Task<JsonObject> SessionSendAsync(string id, string text, bool spoken = false, CancellationToken ct = default) =>
-        Call("session.send", Wire.Of(("id", id), ("text", text), ("spoken", spoken ? true : null)), ct);
+    /// <summary><paramref name="display"/>: what the conversation shows instead of <paramref name="text"/> (a long paste's line).</summary>
+    public Task<JsonObject> SessionSendAsync(string id, string text, bool spoken = false, string? display = null, CancellationToken ct = default) =>
+        Call("session.send", Wire.Of(("id", id), ("text", text), ("spoken", spoken ? true : null), ("display", display)), ct);
+
+    /// <summary>A page the user opened in the app's browser and shared for a reply's capture block; the words it had.</summary>
+    public async Task<int> SessionCaptureAsync(string id, string url, string title, string text, CancellationToken ct = default) =>
+        (await Call("session.capture", Wire.Of(("id", id), ("url", url), ("title", title), ("text", text), ("browser", "the Mindmill app's browser")), ct)).Int("words") ?? 0;
 
     public async Task<string> SessionNewAsync(string space, string? title = null, string? scope = null, string? message = null, CancellationToken ct = default) =>
         await SessionNewAsync(new NewSession(space, title, scope, message), ct);

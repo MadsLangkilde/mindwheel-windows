@@ -33,6 +33,10 @@ public sealed partial class MindmillApi
         return (r.Bool("answered") == true, r.Bool("archived") == true);
     }
 
+    /// <summary>The answer to a session that asks to have folders trusted in Claude Code.</summary>
+    public async Task<bool> TrustAnswerAsync(string id, bool trust, CancellationToken ct = default) =>
+        (await Call("session.trust", Wire.Of(("id", id), ("trust", trust)), ct)).Bool("trusted") == true;
+
     public async Task<bool> DismissQuestionAsync(string id, CancellationToken ct = default) =>
         (await Call("session.dismissQuestion", Wire.Of(("id", id)), ct)).Bool("dismissed") == true;
 
@@ -46,6 +50,10 @@ public sealed partial class MindmillApi
     }
 
     public Task<JsonObject> SessionStopAsync(string id, CancellationToken ct = default) => Call("session.stop", Wire.Of(("id", id)), ct);
+
+    /// <summary>Picks an option (by index) of what a background session waits for in Claude Code.</summary>
+    public async Task<bool> BackgroundAnswerAsync(string id, int option, CancellationToken ct = default) =>
+        (await Call("session.backgroundAnswer", Wire.Of(("id", id), ("option", option)), ct)).Bool("answered") == true;
 
     /// <summary>A merged or closed pull request's offer: archive, cleanUp or keep. What the engine did, in a sentence or two.</summary>
     public async Task<(string Text, bool Archived)> PrAnswerAsync(string id, string answer, CancellationToken ct = default)

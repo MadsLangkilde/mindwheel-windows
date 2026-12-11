@@ -3,6 +3,7 @@ using Mindmill.Client.Json;
 using Mindmill.Client.Protocol;
 using Mindmill.Client.Structure;
 using Mindmill.ViewModels.Build;
+using Mindmill.ViewModels.Infrastructure;
 using Mindmill.ViewModels.Knowledge;
 using Mindmill.ViewModels.Plan;
 using Mindmill.ViewModels.Sessions;
@@ -189,6 +190,97 @@ public sealed class ParityTests
         Assert.Equal("a", vm.Chat!.SessionId);
     }
 
+    private sealed class FakeTerminal : ITerminal
+    {
+        public List<string> Ran { get; } = [];
+        public void Run(string command, string? directory = null) => Ran.Add(command);
+    }
+
+    [Fact]
+    public async Task BackgroundSessionsShowACardInsteadOfTheMessageBox()
+    {
+        var w = new TestWorld();
+        var terminal = new FakeTerminal();
+        w.Services.Terminal = terminal;
+        w.Rpc.On("sessions.list", Wire.ParseObject("""
+            {"sessions":[{"id":"s1","title":"Twin run","space":"plan","updated":2},
+                         {"id":"bg","title":"ios","space":"plan","role":"member","lead":"s1","state":"idle","updated":1,
+                          "background":{"id":"a1b2","name":"ios","attach":"claude attach a1b2"}}]}
+            """)!);
+        w.Rpc.On("session.get", Wire.ParseObject("""
+            {"session":{"id":"bg","title":"ios","space":"build","role":"member","lead":"s1","state":"idle",
+             "background":{"id":"a1b2","name":"ios","attach":"claude attach a1b2"}},"count":0,"items":[]}
+            """)!);
+        w.Rpc.On("session.stop", Wire.Of(("stopped", true)));
+        var vm = new PlanSessionsViewModel(w.Services);
+        await vm.LoadAsync();
+        vm.OpenRowCommand.Execute(vm.Groups.SelectMany(g => g.Rows).Single(r => r.Session.Id == "bg"));
+        await Task.Delay(20);
+        var chat = vm.Chat!;
+        Assert.True(chat.IsBackground);
+        Assert.False(chat.ShowsComposer);
+        Assert.False(chat.ShowsIncognitoSwitch);
+        Assert.Equal("Claude Code runs this session in the background, and “Twin run” talks to it. Open it in a terminal to write to it yourself.", chat.BackgroundText);
+        Assert.True(chat.CanStopBackground);
+        chat.OpenInTerminalCommand.Execute(null);
+        Assert.Equal(["claude attach a1b2"], terminal.Ran);
+        await chat.StopCommand.ExecuteAsync(null);
+        Assert.Equal("bg", w.Rpc.CallsTo("session.stop").Single().Text("id"));
+        chat.State = "blocked";
+        Assert.Equal("It waits for you in Claude Code, for a permission or an answer. Open it in a terminal to answer.", chat.BackgroundText);
+        chat.State = "stopped";
+        Assert.False(chat.CanStopBackground);
+
+        var plain = new ChatViewModel(w.Services, "s1");
+        Assert.True(plain.ShowsComposer);
+        Assert.Null(plain.BackgroundText);
+    }
+
+    [Fact]
+    public async Task ABlockedBackgroundSessionIsAnsweredWithItsOptions()
+    {
+        var w = new TestWorld();
+        var blocked = Wire.ParseObject("""
+            {"session":{"id":"bg","title":"ios","space":"build","role":"member","lead":"s1","state":"blocked",
+             "background":{"id":"a1b2","name":"ios","attach":"claude attach a1b2",
+              "prompt":{"title":"Allow Bash?","detail":"./gradlew assembleDebug","options":["Yes","No"]}}},
+             "count":0,"items":[]}
+            """)!;
+        var gets = 0;
+        w.Rpc.On("session.get", _ => { gets++; return blocked.Clone(); });
+        w.Rpc.On("session.backgroundAnswer", Wire.Of(("answered", true)));
+        var chat = new ChatViewModel(w.Services, "bg");
+        await chat.LoadAsync();
+        Assert.True(chat.HasBackgroundPrompt);
+        Assert.False(chat.ShowsBackgroundNote);
+        Assert.True(chat.CanStopBackground);
+        Assert.Equal("Allow Bash?", chat.BackgroundPromptTitle);
+        Assert.Equal("./gradlew assembleDebug", chat.BackgroundPromptDetail);
+        Assert.Equal(["Yes", "No"], chat.BackgroundOptions.Select(o => o.Label));
+
+        var loaded = gets;
+        await chat.AnswerBackgroundCommand.ExecuteAsync(chat.BackgroundOptions[1]);
+        var call = w.Rpc.CallsTo("session.backgroundAnswer").Single();
+        Assert.Equal("bg", call.Text("id"));
+        Assert.Equal(1, call.Int("option"));
+        Assert.True(gets > loaded);
+        Assert.All(chat.BackgroundOptions, o => Assert.True(o.IsEnabled));
+
+        w.Rpc.On("session.backgroundAnswer", _ => throw new RemoteException("gone", "It no longer waits for that."));
+        loaded = gets;
+        await chat.AnswerBackgroundCommand.ExecuteAsync(chat.BackgroundOptions[0]);
+        Assert.True(gets > loaded);
+
+        w.Rpc.On("session.backgroundAnswer", _ => throw new RemoteException(ErrorCodes.UnknownMethod, "no"));
+        await chat.AnswerBackgroundCommand.ExecuteAsync(chat.BackgroundOptions[0]);
+        Assert.Equal("Update Mindmill on the Mac to answer this here.", w.Services.Notices.Text);
+
+        chat.State = "working";
+        Assert.False(chat.HasBackgroundPrompt);
+        Assert.True(chat.ShowsBackgroundNote);
+        Assert.Empty(chat.BackgroundOptions);
+    }
+
     [Fact]
     public async Task PanesShowSessionsSideBySide()
     {
@@ -202,8 +294,11 @@ public sealed class ParityTests
         Assert.Equal("a", vm.Chat!.SessionId);
         vm.OpenBesideCommand.Execute(rows[1]);
         Assert.True(vm.Panes.IsSplit);
-        Assert.Equal("b", vm.Chat!.SessionId);
+        Assert.Equal("a", vm.Chat!.SessionId);
         Assert.Equal(["a", "b"], vm.Panes.Rows.Single().Panes.Select(p => p.Chat!.SessionId));
+        vm.Panes.Rows.Single().Panes[1].ActivateCommand.Execute(null);
+        Assert.Equal("b", vm.Chat!.SessionId);
+        Assert.Equal("b", vm.SelectedId);
         vm.Panes.Rows.Single().Panes[0].ActivateCommand.Execute(null);
         Assert.Equal("a", vm.Chat!.SessionId);
         Assert.Equal("a", vm.SelectedId);
@@ -415,6 +510,34 @@ public sealed class ParityTests
     }
 
     [Fact]
+    public async Task ASessionThatAsksForTrustIsAnsweredWithTrustOrNotNow()
+    {
+        var w = WithFeatures("dismissQuestion");
+        w.Rpc.On("session.get", Session("waiting", ""","trustAsk":{"folders":["/Users/me/app"],"why":"To start a background session"}"""));
+        w.Rpc.On("session.trust", Wire.Of(("trusted", true)));
+        var vm = new ChatViewModel(w.Services, "s1");
+        await vm.LoadAsync();
+        Assert.True(vm.HasTrustAsk);
+        Assert.Equal("Trust this folder in Claude Code?", vm.TrustAskTitle);
+        Assert.Equal(["~/app"], vm.TrustAskFolders);
+        Assert.StartsWith("To start a background session. ", vm.TrustAskCaption);
+
+        w.Rpc.On("session.get", Session("working"));
+        await vm.AnswerTrustCommand.ExecuteAsync(true);
+        var call = w.Rpc.CallsTo("session.trust").Single();
+        Assert.Equal(("s1", true), (call.Str("id"), call.Bool("trust") == true));
+        Assert.False(vm.HasTrustAsk);
+
+        w.Rpc.On("session.get", Session("waiting", ""","trustAsk":{"folders":["/opt/work"]}"""));
+        await vm.LoadAsync();
+        w.Rpc.On("session.trust", _ => throw new RemoteException(ErrorCodes.UnknownMethod, "no"));
+        await vm.AnswerTrustCommand.ExecuteAsync(false);
+        Assert.False(w.Rpc.CallsTo("session.trust").Last().Bool("trust") == true);
+        Assert.Equal(ChatViewModel.TrustNeedsNewerMac, w.Services.Notices.Text);
+        Assert.Equal(NoticeKind.Problem, w.Services.Notices.Kind);
+    }
+
+    [Fact]
     public async Task WaitingOnYouAsksBeforeArchivingAndItsXKeepsItOpen()
     {
         var w = WithFeatures("dismissQuestion", "archiveAsk");
@@ -518,6 +641,44 @@ public sealed class ParityTests
         Assert.False(vm.CanTakeBack);
         Assert.DoesNotContain(vm.Rows, r => r.ShowsTakeBack);
         Assert.False(vm.Escape());
+    }
+
+    [Fact]
+    public async Task LongPastesWaitAsChipsAndGoWithADisplayLine()
+    {
+        var w = new TestWorld();
+        w.Rpc.On("session.get", Session("waiting"));
+        w.Rpc.On("session.send", Wire.Of(("sent", true)));
+        var vm = new ChatViewModel(w.Services, "s1");
+        await vm.LoadAsync();
+        Assert.False(vm.TakePaste("short"));
+        var log = string.Join("\n", Enumerable.Range(1, 12).Select(n => $"error {n}"));
+        Assert.True(vm.TakePaste(log));
+        Assert.True(vm.HasPastes);
+        vm.Draft = "Why does it fail?";
+        await vm.SendCommand.ExecuteAsync(null);
+        var sent = w.Rpc.CallsTo("session.send").Single();
+        Assert.Equal("Why does it fail?\n\n" + log, sent.Str("text"));
+        Assert.Equal("Why does it fail?\n📋 Pasted text · 12 lines", sent.Str("display"));
+        Assert.Empty(vm.Pastes);
+        Assert.Equal("", vm.Draft);
+
+        Assert.True(vm.TakePaste(log));
+        vm.RemovePasteCommand.Execute(vm.Pastes[0]);
+        Assert.False(vm.HasPastes);
+    }
+
+    [Fact]
+    public async Task CaptureBlocksOpenInTheAppsBrowser()
+    {
+        var w = new TestWorld();
+        w.Rpc.On("session.get", Session("waiting", "", """,{"role":"assistant","text":"Open it for me\n```capture\nhttps://example.com/wiki\n```"}"""));
+        var vm = new ChatViewModel(w.Services, "s1");
+        await vm.LoadAsync();
+        var row = vm.Rows.Single(r => r.HasCaptures);
+        Assert.Equal("Open it for me", row.Text);
+        vm.OpenCaptureCommand.Execute(row.Captures[0]);
+        Assert.Contains("capture:s1/https://example.com/wiki", w.Navigator.Log);
     }
 }
 

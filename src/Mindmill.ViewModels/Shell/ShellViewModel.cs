@@ -556,9 +556,12 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator, IDisp
     public event Action<string, string, string>? PreviewRequested;
     /// <summary>The window opens a diagram window.</summary>
     public event Action<string, string>? DiagramRequested;
+    /// <summary>The window opens a page to share with a session (session, url).</summary>
+    public event Action<string, string>? CaptureRequested;
 
     public void OpenPreview(string delivery, string path, string title) => PreviewRequested?.Invoke(delivery, path, title);
     public void OpenDiagram(string source, string title) => DiagramRequested?.Invoke(source, title);
+    public void OpenCapture(string session, string url) => CaptureRequested?.Invoke(session, url);
 
     public void OpenUrl(string url)
     {
