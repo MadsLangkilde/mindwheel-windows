@@ -32,6 +32,8 @@ internal sealed class FakeNavigator : INavigator
     public void OpenEntry(string id) => Log.Add("entry:" + id);
     public void OpenSession(string id) => Log.Add("session:" + id);
     public void OpenFactoryEditor(string? id) => Log.Add("factory:" + id);
+    public void OpenNewTasks(string? factoryId = null) => Log.Add("newTasks:" + factoryId);
+    public void GoBack() => Log.Add("back");
     public void OpenProjectsEditor(string? projectId) => Log.Add("projects:" + projectId);
     public void OpenMeeting(string? meetingId) => Log.Add("meeting:" + meetingId);
     public void OpenWorkItem(int id) => Log.Add("workitem:" + id);

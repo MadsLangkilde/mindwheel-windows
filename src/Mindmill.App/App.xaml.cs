@@ -80,6 +80,7 @@ public partial class App : Application, Mindmill.ViewModels.Infrastructure.IDesk
             target => services.OpenAsync(target), frames: rpc, secrets: new CredentialSecretStore(), microphone: microphone);
         Shell.Services.Desktop = this;
         Shell.Services.Terminal = new WindowsTerminal();
+        Shell.Services.Layout = new Mindmill.ViewModels.Infrastructure.FileLayoutStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mindmill", "layout.json"));
         Shell.BringToFront += ShowWindow;
         _connection.StateChanged += s =>
         {

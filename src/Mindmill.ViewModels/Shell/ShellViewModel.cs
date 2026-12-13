@@ -450,13 +450,28 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator, IDisp
 
     [RelayCommand] private void Retry() => _connection.RetryNow();
 
+    /// <summary>The section a session or the New Tasks form was opened over, and its title: where Back goes.</summary>
+    private (string Section, string Title)? _back;
+
     [RelayCommand]
     public void Navigate(string sectionId)
     {
         if (sectionId.StartsWith("header:", StringComparison.Ordinal)) return;
+        _back = null;
         var title = Sidebar.FirstOrDefault(i => i.Id == sectionId)?.Title ?? NavSection.DefaultTitle(sectionId);
         Show(PageFactory.Create(sectionId, title, Mode, Services, _voiceDevice), sectionId);
     }
+
+    /// <summary>Shows a page over the section on show; Back returns to that section, showing what it showed (<see cref="AppServices.Memory"/>).</summary>
+    private void ShowOver(PageViewModel page, string? section)
+    {
+        if (SelectedSection is { } current && Page is not null) _back = (current, Page.Title);
+        if (page is ChatViewModel chat) chat.BackTitle = _back is { } b ? $"Back to {b.Title}" : chat.BackTitle;
+        Show(page, section);
+    }
+
+    /// <summary>Back to the section the page was opened over, else to Sessions.</summary>
+    public void GoBack() => Navigate(_back?.Section ?? "sessions");
 
     private void Show(PageViewModel page, string? section)
     {
@@ -532,9 +547,10 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator, IDisp
 
     public void OpenSession(string id)
     {
-        var chat = new ChatViewModel(Services, id);
-        Show(chat, null);
+        ShowOver(new ChatViewModel(Services, id), null);
     }
+
+    public void OpenNewTasks(string? factoryId = null) => ShowOver(new NewTasksViewModel(Services, factoryId), SelectedSection);
 
     public void OpenFactoryEditor(string? id)
     {

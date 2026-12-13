@@ -16,6 +16,8 @@
             <controls:WrapPanel>
                 <ComboBox Header="Whose work" ItemsSource="{x:Bind Owners}" SelectedItem="{Binding Owner, Mode=TwoWay}" />
                 <ComboBox Header="How to start" PlaceholderText="Let the project decide" ItemsSource="{x:Bind Modes}" SelectedItem="{Binding Mode, Mode=TwoWay}" />
+                <Button Content="New Tasks" Command="{x:Bind NewTasksCommand}" Visibility="{x:Bind CanCreateTasks}" VerticalAlignment="Bottom"
+                        ToolTipService.ToolTip="Tasks straight into the tracker, one per line, without a session; queue them in a factory if you like" />
             </controls:WrapPanel>
             <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
             <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
@@ -136,6 +138,8 @@
                         <controls:WrapPanel>
                             <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind BoardFactory.Name, Mode=OneWay}" VerticalAlignment="Center" />
                             <ProgressRing IsActive="{x:Bind BoardLoading, Mode=OneWay}" Width="16" Height="16" />
+                            <Button Content="Add Tasks" Command="{x:Bind AddTasksCommand}" Visibility="{x:Bind CanQueue}"
+                                    ToolTipService.ToolTip="New tasks in the tracker, queued first in this factory" />
                             <Button Content="Refresh" Command="{x:Bind RefreshBoardCommand}" />
                             <Button Content="Close Board" Command="{x:Bind CloseBoardCommand}" />
                         </controls:WrapPanel>
@@ -165,6 +169,17 @@
                                                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind QuestionsText}" Visibility="{x:Bind views:Ui.VisibleText(QuestionsText)}" />
                                                             <TextBlock Style="{StaticResource Body}" Text="{x:Bind Waits.Text}" Visibility="{x:Bind views:Ui.VisibleIf(Waits)}" />
                                                             <ProgressBar IsIndeterminate="True" Visibility="{x:Bind Busy}" />
+                                                            <!-- Up next: the user's queue comes first. -->
+                                                            <controls:WrapPanel Visibility="{x:Bind views:BuildTemplates.Queueing(IsNext)}">
+                                                                <Border Style="{StaticResource Chip}" Visibility="{x:Bind IsQueued}" VerticalAlignment="Center"
+                                                                        ToolTipService.ToolTip="You queued it: the factory takes it first">
+                                                                    <TextBlock Style="{StaticResource ChipText}" Text="Queued" />
+                                                                </Border>
+                                                                <Button Content="Unqueue" Tag="Unqueue" Click="OnCommand" Visibility="{x:Bind IsQueued}"
+                                                                        ToolTipService.ToolTip="Out of the queue: the factory's rules decide when it comes" />
+                                                                <Button Content="Queue First" Tag="QueueFirst" Click="OnCommand" Visibility="{x:Bind CanQueueFirst}"
+                                                                        ToolTipService.ToolTip="The factory takes it before what its rules pick" />
+                                                            </controls:WrapPanel>
                                                             <Button Content="Back to Up Next" Tag="Requeue" Click="OnCommand" Visibility="{x:Bind views:Ui.Collapsed(IsNext)}" />
                                                         </StackPanel>
                                                     </Border>
@@ -243,6 +258,67 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- ============ New Tasks: one per line, straight into the tracker, without a session ============ -->
+    <DataTemplate x:Key="Page.NewTasksViewModel" x:DataType="build:NewTasksViewModel">
+        <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="{StaticResource PageMargin}" Spacing="8" MaxWidth="760" HorizontalAlignment="Stretch">
+                <TextBlock Style="{StaticResource PageTitle}" Text="New Tasks" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Intro}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+
+                <TextBlock Style="{StaticResource SectionHeader}" Text="Project" />
+                <ItemsRepeater ItemsSource="{x:Bind Projects}" Layout="{StaticResource ChipWrapLayout}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="editors:OptionChip">
+                            <ToggleButton IsChecked="{x:Bind Selected}" Tag="PickProject" Click="OnCommand">
+                                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
+                            </ToggleButton>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+
+                <TextBox Header="Tasks, one per line" PlaceholderText="{x:Bind Placeholder}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96"
+                         Text="{x:Bind Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox Header="Description (optional)" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"
+                         Text="{x:Bind Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind ShowsDescription, Mode=OneWay}" />
+
+                <ItemsRepeater ItemsSource="{x:Bind Kinds}" Layout="{StaticResource ChipWrapLayout}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="editors:OptionChip">
+                            <ToggleButton IsChecked="{x:Bind Selected}" Tag="PickKind" Click="OnCommand">
+                                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
+                            </ToggleButton>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+
+                <TextBlock Style="{StaticResource SectionHeader}" Text="Queue in a factory" />
+                <ItemsRepeater ItemsSource="{x:Bind Factories}" Layout="{StaticResource ChipWrapLayout}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="editors:OptionChip">
+                            <ToggleButton IsChecked="{x:Bind Selected}" Tag="PickFactory" Click="OnCommand" ToolTipService.ToolTip="{x:Bind Detail}">
+                                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
+                            </ToggleButton>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind NoFactories}" Visibility="{x:Bind HasNoFactories, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind QueueNote}" Visibility="{x:Bind ShowsQueueNote, Mode=OneWay}" />
+                <CheckBox IsChecked="{x:Bind Start, Mode=TwoWay}" Visibility="{x:Bind ShowsStart, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind StartTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                </CheckBox>
+
+                <controls:WrapPanel>
+                    <Button Style="{StaticResource AccentButtonStyle}" Command="{x:Bind CreateCommand}" IsEnabled="{x:Bind CanCreate, Mode=OneWay}">
+                        <TextBlock Text="{x:Bind CreateTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button Content="Cancel" Command="{x:Bind CancelCommand}" />
+                    <ProgressRing IsActive="{x:Bind Creating, Mode=OneWay}" Width="16" Height="16" />
+                </controls:WrapPanel>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

@@ -142,8 +142,9 @@ public sealed record BackgroundRun(string Id, string Name, string Attach, Backgr
             : null;
 }
 
-/// <summary><c>background.prompt</c>: a permission, a new MCP server or a question; answered by the option's index (<c>session.backgroundAnswer</c>).</summary>
-public sealed record BackgroundPrompt(string Title, string Detail, IReadOnlyList<string> Options)
+/// <summary><c>background.prompt</c>: a permission (<c>permission</c>, with the command or file in <c>detail</c>), a new MCP
+/// server or a question; answered by the option's index (<c>session.backgroundAnswer</c>).</summary>
+public sealed record BackgroundPrompt(string Title, string Detail, IReadOnlyList<string> Options, bool Permission = false)
 {
     public static BackgroundPrompt? Parse(JsonObject? o)
     {
@@ -151,7 +152,7 @@ public sealed record BackgroundPrompt(string Title, string Detail, IReadOnlyList
         var title = o.Str("title")?.Trim() ?? "";
         var options = o.Strings("options");
         if (title.Length == 0 && options.Count == 0) return null;
-        return new(title, o.Str("detail")?.Trim() ?? "", options);
+        return new(title, o.Str("detail")?.Trim() ?? "", options, o.Bool("permission") == true);
     }
 }
 

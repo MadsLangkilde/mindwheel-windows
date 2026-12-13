@@ -56,7 +56,24 @@ public abstract partial class SessionListViewModel : PageViewModel
     [ObservableProperty] private ChatViewModel? _chat;
     [ObservableProperty] private string? _selectedLink;
 
-    public override bool IsEmpty => Groups.Count == 0;
+    public override bool IsEmpty => HasLoaded && Groups.Count == 0;
+
+    /// <summary>Where the list is kept between visits (<see cref="AppServices.Memory"/>): which list, in which scope.</summary>
+    protected abstract string MemoryKey { get; }
+
+    /// <summary>The rows it showed last time, at once; the load that follows replaces them.</summary>
+    protected void Recall()
+    {
+        if (Services.Memory.Get<IReadOnlyList<SessionGroupItem>>(MemoryKey) is not { } last) return;
+        Replace(Groups, last);
+        ShowRemembered();
+    }
+
+    protected void ShowGroups(IReadOnlyList<SessionGroupItem> groups)
+    {
+        Replace(Groups, groups);
+        Services.Memory.Set(MemoryKey, groups);
+    }
 
     public void Open(SessionInfo s)
     {
@@ -147,8 +164,12 @@ public abstract partial class SessionListViewModel : PageViewModel
 }
 
 /// <summary>Plan → Sessions: every Plan conversation by kind, then folded Older and Archived.</summary>
-public sealed partial class PlanSessionsViewModel(AppServices services) : SessionListViewModel(services, "Sessions")
+public sealed partial class PlanSessionsViewModel : SessionListViewModel
 {
+    public PlanSessionsViewModel(AppServices services) : base(services, "Sessions") => Recall();
+
+    protected override string MemoryKey => "sessions.plan|" + Scope;
+
     [ObservableProperty] private string _newMessage = "";
     /// <summary>Start it incognito: never saved, nothing from it goes into the knowledge base.</summary>
     [ObservableProperty] private bool _incognito;
@@ -169,7 +190,7 @@ public sealed partial class PlanSessionsViewModel(AppServices services) : Sessio
         var groups = g.Groups.Select(x => new SessionGroupItem(x.Id, x.Title, x.Rows.Select(r => new SessionRowItem(r.Session, r.Indent, Subtitle(r.Session, now))).ToList(), false)).ToList();
         if (g.Older.Count > 0) groups.Add(new SessionGroupItem("older", "Older", g.Older.Select(s => new SessionRowItem(s, 0, Subtitle(s, now))).ToList(), true));
         if (g.Archived.Count > 0) groups.Add(new SessionGroupItem("archived", "Archived", g.Archived.Select(s => new SessionRowItem(s, 0, Subtitle(s, now))).ToList(), true));
-        Replace(Groups, groups);
+        ShowGroups(groups);
     }
 
     [RelayCommand]
@@ -206,7 +227,14 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
         _scopeId = scopeId;
         _archived = archived;
         _questions = questions;
+        Recall();
     }
+
+    protected override string MemoryKey => $"sessions.build|{_scopeId}|{_archived}|{_questions}";
+
+    /// <summary>New Tasks beside starting a session: engines with <c>quickWork</c>.</summary>
+    public bool CanCreateTasks => CanStart && Services.Has(Build.NewTasksViewModel.Feature);
+    [RelayCommand] private void NewTasks() => Services.Navigator.OpenNewTasks();
 
     [ObservableProperty] private string _brief = "";
     [ObservableProperty] private bool _asLead;
@@ -233,7 +261,7 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
             ? all.Where(s => s.Space == "build" && s.Archived).OrderByDescending(s => s.Updated).Select(s => new SessionRow(s)).ToList()
             : _questions ? SessionGroups.BuildQuestions(all).Select(s => new SessionRow(s)).ToList()
             : SessionGroups.BuildRows(all, _scopeId ?? "");
-        Replace(Groups, rows.Count == 0 ? [] : [new SessionGroupItem(_scopeId ?? "-", Title, rows.Select(r => new SessionRowItem(r.Session, r.Indent, Subtitle(r.Session, now))).ToList(), false)]);
+        ShowGroups(rows.Count == 0 ? [] : [new SessionGroupItem(_scopeId ?? "-", Title, rows.Select(r => new SessionRowItem(r.Session, r.Indent, Subtitle(r.Session, now))).ToList(), false)]);
     }
 
     [RelayCommand]

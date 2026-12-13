@@ -22,6 +22,10 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
     [ObservableProperty] private string _reply = "";
     [ObservableProperty] private bool _isSending;
     [ObservableProperty] private bool _isMulti;
+    /// <summary>Its choice buttons sit side by side, wrapping whole buttons; stacked full width where the panel is narrow (the right side).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ChoicesStacked))] private bool _choicesInRow = true;
+
+    public bool ChoicesStacked => !ChoicesInRow;
 
     public string Title => Session.Title;
     public bool IsBlocked => Session.State == "blocked";

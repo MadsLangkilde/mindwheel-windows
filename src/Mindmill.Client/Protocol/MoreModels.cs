@@ -71,12 +71,16 @@ public sealed record BoardCard(int WorkItem, string Title, string Scope, string 
     public bool Busy { get; init; }
     public bool Unassigned { get; init; }
     public bool Continues { get; init; }
+    /// <summary>An Up next card the user queued: it comes first.</summary>
+    public bool Queued { get; init; }
     public CardWait? Waits { get; init; }
     public Landing? Landing { get; init; }
     public string? Question { get; init; }
 
     public bool IsTask => Kind == "task";
     public bool IsNext => Kind == "next";
+    public bool IsQueued => IsNext && Queued;
+    public bool CanQueueFirst => IsNext && !Queued;
     public string Heading => $"#{WorkItem} {Title}";
     public string? QuestionsText => Questions switch { 0 => null, 1 => "1 question for you", var n => $"{n} questions for you" };
 
@@ -85,7 +89,7 @@ public sealed record BoardCard(int WorkItem, string Title, string Scope, string 
     {
         Now = o.Str("now"), Session = o.Text("session"), SessionTitle = o.Str("sessionTitle"), Helpers = o.Int("helpers") ?? 0,
         Questions = o.Int("questions") ?? 0, AnsweredForYou = o.Int("answeredForYou") ?? 0, Active = o.Bool("active") == true, Busy = o.Bool("busy") == true,
-        Unassigned = o.Bool("unassigned") == true, Continues = o.Bool("continues") == true,
+        Unassigned = o.Bool("unassigned") == true, Continues = o.Bool("continues") == true, Queued = o.Bool("queued") == true,
         Waits = o.Obj("waits") is { } w ? new CardWait(w.Str("kind") ?? "question", w.Str("text") ?? "", w.Strings("options")) : null,
         Landing = o.Obj("landing") is { } l ? Protocol.Landing.Parse(l) : null,
         Question = o.Obj("waits")?.Text("question"),

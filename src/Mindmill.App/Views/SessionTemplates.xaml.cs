@@ -121,10 +121,10 @@ public sealed partial class SessionTemplates : ResourceDictionary
         if (sender is FrameworkElement { DataContext: PaneItemViewModel pane } && pane.ActivateCommand.CanExecute(null)) pane.ActivateCommand.Execute(null);
     }
 
-    /// <summary>Back from a chat: to the list beside it, or to Sessions when the chat was opened on its own.</summary>
+    /// <summary>Back from a chat: to the list beside it, or, opened on its own, to the screen it was opened from.</summary>
     private void OnBack(object sender, RoutedEventArgs e)
     {
-        if (PageCommands.Page is ChatViewModel) App.Shell?.Navigate("sessions");
+        if (PageCommands.Page is ChatViewModel) App.Shell?.GoBack();
         else PageCommands.Set("Chat", null);
     }
 

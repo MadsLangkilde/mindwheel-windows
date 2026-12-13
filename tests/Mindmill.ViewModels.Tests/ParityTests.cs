@@ -218,16 +218,16 @@ public sealed class ParityTests
         await Task.Delay(20);
         var chat = vm.Chat!;
         Assert.True(chat.IsBackground);
-        Assert.False(chat.ShowsComposer);
+        Assert.True(chat.ShowsComposer);
         Assert.False(chat.ShowsIncognitoSwitch);
-        Assert.Equal("Claude Code runs this session in the background, and “Twin run” talks to it. Open it in a terminal to write to it yourself.", chat.BackgroundText);
+        Assert.Equal("Claude Code runs this session in the background, and “Twin run” talks to it. What you write below goes to it too.", chat.BackgroundText);
         Assert.True(chat.CanStopBackground);
         chat.OpenInTerminalCommand.Execute(null);
         Assert.Equal(["claude attach a1b2"], terminal.Ran);
         await chat.StopCommand.ExecuteAsync(null);
         Assert.Equal("bg", w.Rpc.CallsTo("session.stop").Single().Text("id"));
         chat.State = "blocked";
-        Assert.Equal("It waits for you in Claude Code, for a permission or an answer. Open it in a terminal to answer.", chat.BackgroundText);
+        Assert.Equal("It finished and waits for a reply. Write it below. Claude Code runs this session in the background, and “Twin run” talks to it too.", chat.BackgroundText);
         chat.State = "stopped";
         Assert.False(chat.CanStopBackground);
 
@@ -257,6 +257,14 @@ public sealed class ParityTests
         Assert.Equal("Allow Bash?", chat.BackgroundPromptTitle);
         Assert.Equal("./gradlew assembleDebug", chat.BackgroundPromptDetail);
         Assert.Equal(["Yes", "No"], chat.BackgroundOptions.Select(o => o.Label));
+        Assert.Equal("It asks you", chat.BackgroundPromptCaption);
+        Assert.True(chat.HasBackgroundQuestionDetail && !chat.HasBackgroundPermissionDetail);
+        chat.Session = chat.Session! with { Background = chat.Session.Background! with {
+            Prompt = new("Allow it to run a command?", "rm -rf build", ["Allow", "Don’t allow"], Permission: true) } };
+        Assert.Equal("It asks for your permission", chat.BackgroundPromptCaption);
+        Assert.True(chat.HasBackgroundPermissionDetail && !chat.HasBackgroundQuestionDetail);
+        chat.Session = chat.Session with { Background = chat.Session.Background with {
+            Prompt = new("Allow Bash?", "./gradlew assembleDebug", ["Yes", "No"]) } };
 
         var loaded = gets;
         await chat.AnswerBackgroundCommand.ExecuteAsync(chat.BackgroundOptions[1]);

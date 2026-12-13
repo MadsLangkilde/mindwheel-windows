@@ -260,6 +260,8 @@ public class RealEngineParityTests
         public void OpenEntry(string id) => Log.Add("entry:" + id);
         public void OpenSession(string id) => Log.Add("session:" + id);
         public void OpenFactoryEditor(string? id) { }
+        public void OpenNewTasks(string? factoryId = null) { }
+        public void GoBack() { }
         public void OpenProjectsEditor(string? projectId) { }
         public void OpenMeeting(string? meetingId) { }
         public void OpenWorkItem(int id) { }

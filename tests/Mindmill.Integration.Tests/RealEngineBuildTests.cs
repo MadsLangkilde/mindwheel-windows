@@ -302,6 +302,8 @@ public class RealEngineBuildTests
         public void OpenEntry(string id) { }
         public void OpenSession(string id) { }
         public void OpenFactoryEditor(string? id) { }
+        public void OpenNewTasks(string? factoryId = null) { }
+        public void GoBack() { }
         public void OpenProjectsEditor(string? projectId) { }
         public void OpenMeeting(string? meetingId) { }
         public void OpenWorkItem(int id) { }

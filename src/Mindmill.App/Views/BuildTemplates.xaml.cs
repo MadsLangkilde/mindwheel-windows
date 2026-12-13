@@ -26,6 +26,8 @@ public sealed partial class BuildTemplates : ResourceDictionary
         _ => Visibility.Collapsed,
     };
 
+    /// <summary>An Up next card's queue buttons, on engines that queue (<c>quickWork</c>).</summary>
+    public static Visibility Queueing(bool isNext) => isNext && PageCommands.Page is FactoriesViewModel { CanQueue: true } ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility CanRequeueLane(string lane, int count) => count > 0 && lane is "working" or "needsYou" or "review" ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility AllGood(bool checkedTools, bool good) => checkedTools && good ? Visibility.Visible : Visibility.Collapsed;
     public static string Working(TestTarget target) => (PageCommands.Page as TestViewModel)?.WorkingText(target) ?? target.WorkingStep ?? "";

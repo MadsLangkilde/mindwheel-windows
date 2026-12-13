@@ -143,6 +143,10 @@ public sealed partial class ChatViewModel : PageViewModel
     [ObservableProperty] private int _currentMatch = -1;
     [ObservableProperty] private bool _isDelivering;
     [ObservableProperty] private Delivery? _failedBuild;
+    /// <summary>"Waiting on you" in the overview session and in a lead; null in other sessions.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsWaiting))] private WaitingPanelViewModel? _waiting;
+
+    public bool ShowsWaiting => Waiting?.IsShown == true;
 
     public string StateTitle => SessionGroups.StateTitle(State);
     public bool NeedsYou => State is "waiting" or "blocked" && Session?.QuestionLeftBehind != true;
@@ -203,24 +207,31 @@ public sealed partial class ChatViewModel : PageViewModel
     public string? LandingDetail => Session?.Landing?.Detail;
     public string? FactoryLine => Session?.Factory is { } f ? $"From the factory “{f.Name}”" + (f.WorkItem is { } w ? $" · #{w}" : "") : null;
 
-    /// <summary>Claude Code runs it in the background and its lead talks to it: no message box, a card instead.</summary>
+    /// <summary>Claude Code runs it in the background and its lead talks to it: a card above the message box says so;
+    /// what the user writes goes to it too (the Mac types it in).</summary>
     public bool IsBackground => Session?.Background is not null;
-    public bool ShowsComposer => !IsBackground;
+    public bool ShowsComposer => true;
     public bool CanStopBackground => IsBackground && State != "stopped";
     /// <summary>What it waits for in Claude Code while blocked: shown with a button per option instead of the plain note.</summary>
     public BackgroundPrompt? BackgroundPrompt => IsBlocked ? Session?.Background?.Prompt : null;
     public bool HasBackgroundPrompt => BackgroundPrompt is not null;
     public bool ShowsBackgroundNote => IsBackground && !HasBackgroundPrompt;
-    public const string BackgroundPromptCaption = "It waits for your answer in Claude Code";
+    public bool BackgroundPromptIsPermission => BackgroundPrompt?.Permission == true;
+    public string BackgroundPromptCaption => BackgroundPromptIsPermission ? "It asks for your permission" : "It asks you";
     public string BackgroundPromptTitle => BackgroundPrompt?.Title ?? "";
     public bool HasBackgroundPromptTitle => BackgroundPromptTitle.Length > 0;
     public string BackgroundPromptDetail => BackgroundPrompt?.Detail ?? "";
     public bool HasBackgroundPromptDetail => BackgroundPromptDetail.Length > 0;
+    /// <summary>A permission's command or file, shown in a monospaced box; a question's detail shows as plain text.</summary>
+    public bool HasBackgroundPermissionDetail => HasBackgroundPromptDetail && BackgroundPromptIsPermission;
+    public bool HasBackgroundQuestionDetail => HasBackgroundPromptDetail && !BackgroundPromptIsPermission;
     public string? BackgroundText => !IsBackground ? null : IsBlocked
-        ? "It waits for you in Claude Code, for a permission or an answer. Open it in a terminal to answer."
-        : $"Claude Code runs this session in the background, and {LeadName} talks to it. Open it in a terminal to write to it yourself.";
+        ? $"It finished and waits for a reply. Write it below. Claude Code runs this session in the background, and {LeadName} talks to it too."
+        : $"Claude Code runs this session in the background, and {LeadName} talks to it. What you write below goes to it too.";
     /// <summary>A session's title by id, from the list the chat is shown beside (for a background session's lead).</summary>
     public Func<string, string?>? SessionTitle { get; set; }
+    /// <summary>The Back link above the chat: to the list beside it, or, opened on its own, to the screen it was opened from.</summary>
+    public string BackTitle { get; set; } = "Back to sessions";
     private string LeadName => Session?.Lead is { } lead && SessionTitle?.Invoke(lead) is { Length: > 0 } t ? $"“{t}”" : "the session that started it";
 
     public bool IsLimited => Services.Usage.Limited;
@@ -243,12 +254,17 @@ public sealed partial class ChatViewModel : PageViewModel
     {
         Notify(nameof(StateTitle), nameof(NeedsYou), nameof(IsBlocked), nameof(IsWorking), nameof(CanDismissQuestion),
             nameof(CanStopBackground), nameof(BackgroundText), nameof(BackgroundPrompt), nameof(HasBackgroundPrompt), nameof(ShowsBackgroundNote),
-            nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail));
+            nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail),
+            nameof(BackgroundPromptIsPermission), nameof(BackgroundPromptCaption), nameof(HasBackgroundPermissionDetail), nameof(HasBackgroundQuestionDetail));
         UpdateBackgroundOptions();
     }
 
     partial void OnBusyChanged(bool value) => OnPropertyChanged(nameof(IsWorking));
-    partial void OnSpaceChanged(string value) => Notify(nameof(IsPlan), nameof(IsBuild));
+    partial void OnSpaceChanged(string value)
+    {
+        Notify(nameof(IsPlan), nameof(IsBuild));
+        UpdateWaiting();
+    }
     partial void OnIsDeliveringChanged(bool value) => OnPropertyChanged(nameof(TestTitle));
 
     partial void OnSessionChanged(SessionInfo? value)
@@ -257,8 +273,36 @@ public sealed partial class ChatViewModel : PageViewModel
             nameof(ShowsIncognitoSwitch), nameof(IncognitoCaption), nameof(ShowsIncognitoLine), nameof(PrOffer), nameof(HasPrOffer), nameof(PrOfferCleansUp),
             nameof(IsArchived), nameof(HasArchiveAsk), nameof(HasTrustAsk), nameof(TrustAskTitle), nameof(TrustAskFolders), nameof(TrustAskCaption), nameof(LandingTitle), nameof(LandingDetail), nameof(FactoryLine), nameof(LimitLine), nameof(HasSuggestions), nameof(CanDismissQuestion),
             nameof(IsBackground), nameof(ShowsComposer), nameof(CanStopBackground), nameof(BackgroundText), nameof(BackgroundPrompt), nameof(HasBackgroundPrompt), nameof(ShowsBackgroundNote),
-            nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail));
+            nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail),
+            nameof(BackgroundPromptIsPermission), nameof(BackgroundPromptCaption), nameof(HasBackgroundPermissionDetail), nameof(HasBackgroundQuestionDetail));
         UpdateBackgroundOptions();
+        UpdateWaiting();
+    }
+
+    private void UpdateWaiting()
+    {
+        if (Session is not { } s || !WaitingPanelViewModel.Shows(s.Role, Space))
+        {
+            Waiting = null;
+            return;
+        }
+        if (Waiting?.Host.Id == s.Id) return;
+        var panel = new WaitingPanelViewModel(Services, s);
+        panel.PropertyChanged += OnWaitingPropertyChanged;
+        Waiting = panel;
+        _ = panel.LoadAsync();
+    }
+
+    private void OnWaitingPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WaitingPanelViewModel.IsShown)) OnPropertyChanged(nameof(ShowsWaiting));
+    }
+
+    partial void OnWaitingChanged(WaitingPanelViewModel? oldValue, WaitingPanelViewModel? newValue)
+    {
+        if (oldValue is null) return;
+        oldValue.PropertyChanged -= OnWaitingPropertyChanged;
+        oldValue.Dispose();
     }
 
     private void UpdateBackgroundOptions()
@@ -833,6 +877,7 @@ public sealed partial class ChatViewModel : PageViewModel
     public override void Dispose()
     {
         Services.Usage.PropertyChanged -= OnUsage;
+        Waiting = null;
         base.Dispose();
     }
 }

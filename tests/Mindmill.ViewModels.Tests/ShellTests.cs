@@ -239,6 +239,40 @@ public class ShellTests
         Assert.True(ran);
         Assert.False(n.IsVisible);
     }
+
+    [Fact]
+    public async Task BackGoesToTheScreenASessionOrNewTasksWasOpenedOverAsItWas()
+    {
+        var (shell, rpc, _, conn) = Make();
+        rpc.Action("factories.status", Wire.ParseObject("""{"factories":[{"id":"f1","name":"Bugs","status":"running","tasks":[],"questions":[]}]}""")!);
+        rpc.On("sessions.list", Wire.ParseObject("""{"sessions":[]}""")!);
+        rpc.Action("factory.board", Wire.ParseObject("""{"factory":{"id":"f1","name":"Bugs"},"lanes":[{"id":"upNext","title":"Up next","cards":[{"workItem":12,"title":"Crash","kind":"next"}]}]}""")!);
+        conn.Connect(Hello);
+        await shell.SwitchModeCommand.ExecuteAsync(Mode.Build);
+        shell.Navigate("factories");
+        var factories = Assert.IsType<FactoriesViewModel>(shell.Page);
+        await factories.LoadAsync();
+        await factories.OpenBoardCommand.ExecuteAsync(factories.Factories[0]);
+
+        shell.OpenSession("s12");
+        Assert.Equal("Back to Software Factories", Assert.IsType<ChatViewModel>(shell.Page).BackTitle);
+        rpc.FailingAction("factory.board", "Slow.");
+        shell.GoBack();
+        var again = Assert.IsType<FactoriesViewModel>(shell.Page);
+        Assert.NotSame(factories, again);
+        Assert.Equal("factories", shell.SelectedSection);
+        Assert.Equal("Crash", again.Lanes.Single().Cards.Single().Title);
+
+        shell.OpenNewTasks("f1");
+        Assert.Equal("f1", Assert.IsType<NewTasksViewModel>(shell.Page).Factory);
+        Assert.Equal("factories", shell.SelectedSection);
+        shell.GoBack();
+        Assert.IsType<FactoriesViewModel>(shell.Page);
+
+        shell.Navigate("overview");
+        shell.GoBack();
+        Assert.Equal("sessions", shell.SelectedSection);
+    }
 }
 
 public class LayoutTests

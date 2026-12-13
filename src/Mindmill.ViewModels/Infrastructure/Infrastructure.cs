@@ -35,6 +35,10 @@ public interface INavigator
     void OpenEntry(string id);
     void OpenSession(string id);
     void OpenFactoryEditor(string? id);
+    /// <summary>The New Tasks form (<c>work.create</c>), with a factory to queue them in already picked.</summary>
+    void OpenNewTasks(string? factoryId = null);
+    /// <summary>Back to the screen the user came from (a list, a factory's board), as it was.</summary>
+    void GoBack();
     void OpenProjectsEditor(string? projectId);
     void OpenMeeting(string? meetingId);
     void OpenWorkItem(int id);
@@ -102,6 +106,8 @@ public sealed class AppServices
     public IDesktopIntegration? Desktop { get; set; }
     /// <summary>Set by the Windows app; null in tests and on other platforms.</summary>
     public ITerminal? Terminal { get; set; }
+    /// <summary>Panel places and sizes. The Windows app sets a file of its own; otherwise kept while the app runs.</summary>
+    public ILayoutStore Layout { get; set; } = new MemoryLayoutStore();
     public MindmillApi Api { get; }
     public IEventSource Events { get; }
     public IUiDispatcher Ui { get; }
@@ -109,6 +115,9 @@ public sealed class AppServices
     public INavigator Navigator { get; }
     public TimeProvider Time { get; }
     public NoticeBarViewModel Notices { get; } = new();
+
+    /// <summary>The last data each screen showed, so a screen opened again shows it at once while it refreshes.</summary>
+    public PageMemory Memory { get; } = new();
 
     /// <summary>Claude's usage and a limit that holds, for every screen (<c>usage.get</c>, <c>usage.changed</c>).</summary>
     public UsageState Usage { get; } = new();
@@ -201,6 +210,13 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private string? _error;
     [ObservableProperty] private bool _hasLoaded;
+
+    /// <summary>The page shows what it showed last time (<see cref="AppServices.Memory"/>) while it loads again.</summary>
+    protected void ShowRemembered()
+    {
+        HasLoaded = true;
+        OnPropertyChanged(nameof(IsEmpty));
+    }
 
     public virtual string EmptyText => "Nothing here yet.";
     public virtual bool IsEmpty => false;

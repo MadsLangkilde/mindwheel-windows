@@ -118,6 +118,10 @@ public sealed partial class MindmillApi
     public async Task<FactoryBoard> FactoryBoardAsync(string factory, bool refresh, CancellationToken ct = default) =>
         FactoryBoard.Parse(await DataAsync("factory.board", Wire.Of(("factory", factory), ("refresh", refresh ? true : null)), ct));
 
+    /// <summary>Tasks straight into the tracker without a session (<c>work.create</c>, engines with <c>quickWork</c>).</summary>
+    public async Task<QuickWorkResult> WorkCreateAsync(QuickWorkRequest request, CancellationToken ct = default) =>
+        QuickWorkResult.Parse(await Rpc.CallAsync("work.create", request.ToParams(), TimeSpan.FromMinutes(3), ct));
+
     // Network (the owner's side)
 
     public Task<JsonObject> NetworkAsync(CancellationToken ct = default) => Call("network.get", null, ct);

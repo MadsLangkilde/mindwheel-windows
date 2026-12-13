@@ -45,7 +45,27 @@ public sealed partial class BuildOverviewViewModel : PageViewModel
 /// <summary>What can be started now (<c>work.startable</c>), sessions waiting on me, and the factories at a glance.</summary>
 public sealed partial class MyWorkViewModel : PageViewModel
 {
-    public MyWorkViewModel(AppServices services) : base(services, "My Work") => ReloadOn("index.changed");
+    private sealed record Remembered(IReadOnlyList<StartableItem> Startable, IReadOnlyList<SessionInfo> Waiting, IReadOnlyList<Factory> Factories, string? Owner, string? Note);
+
+    public MyWorkViewModel(AppServices services) : base(services, "My Work")
+    {
+        ReloadOn("index.changed");
+        if (Services.Memory.Get<Remembered>(MemoryKey) is not { } last) return;
+        Replace(Startable, last.Startable);
+        Replace(Waiting, last.Waiting);
+        Replace(Factories, last.Factories);
+#pragma warning disable MVVMTK0034 // what it showed last, not a new choice
+        _owner = last.Owner;
+        _startableNote = last.Note;
+#pragma warning restore MVVMTK0034
+        ShowRemembered();
+    }
+
+    private string MemoryKey => "mywork|" + Scope;
+
+    /// <summary>New Tasks: engines with <c>quickWork</c>.</summary>
+    public bool CanCreateTasks => Services.Has(NewTasksViewModel.Feature);
+    [RelayCommand] private void NewTasks() => Services.Navigator.OpenNewTasks();
 
     public ObservableCollection<StartableItem> Startable { get; } = [];
     public ObservableCollection<SessionInfo> Waiting { get; } = [];
@@ -57,7 +77,7 @@ public sealed partial class MyWorkViewModel : PageViewModel
     [ObservableProperty] private string? _owner;
     [ObservableProperty] private string? _mode;
 
-    public override bool IsEmpty => Startable.Count == 0 && Waiting.Count == 0;
+    public override bool IsEmpty => HasLoaded && Startable.Count == 0 && Waiting.Count == 0;
     public override string EmptyText => "Nothing waits for you and nothing is ready to start.";
 
     partial void OnOwnerChanged(string? value) => _ = LoadAsync();
@@ -76,6 +96,7 @@ public sealed partial class MyWorkViewModel : PageViewModel
         var overview = OverviewData.Parse(await Api.DataAsync("overview", Wire.Of(("scope", Scope))));
         Replace(Waiting, overview.SessionsWaiting);
         Replace(Factories, (await Api.DataAsync("factories.status")).Objects("factories").Select(Factory.Parse));
+        Services.Memory.Set(MemoryKey, new Remembered(Startable.ToList(), Waiting.ToList(), Factories.ToList(), Owner, StartableNote));
     }
 
     private async Task LoadStartableAsync()
@@ -137,7 +158,28 @@ public sealed record FactoryRow(Factory Factory, IReadOnlyList<SessionInfo> Abou
 /// </summary>
 public sealed partial class FactoriesViewModel : PageViewModel
 {
-    public FactoriesViewModel(AppServices services) : base(services, "Software Factories") => ReloadOn("factory.changed", "index.changed");
+    /// <summary>What the page showed last in a scope: back from a card's session, it is there at once, its board open.</summary>
+    private sealed record Remembered(IReadOnlyList<Factory> Factories, IReadOnlyList<FactoryRow> Rows, string? OpenBoard);
+
+    public FactoriesViewModel(AppServices services) : base(services, "Software Factories")
+    {
+        ReloadOn("factory.changed", "index.changed");
+        if (Services.Memory.Get<Remembered>(MemoryKey) is not { } last) return;
+        Show(last.Factories, last.Rows);
+        if (last.OpenBoard is { } id && last.Factories.FirstOrDefault(f => f.Id == id) is { } open)
+        {
+            BoardFactory = open;
+            if (Services.Memory.Get<FactoryBoard>(BoardKey(id)) is { } board)
+            {
+                Board = board;
+                Replace(Lanes, board.Lanes);
+            }
+        }
+        ShowRemembered();
+    }
+
+    private string MemoryKey => "factories|" + Scope;
+    private static string BoardKey(string factory) => "factory.board|" + factory;
 
     public ObservableCollection<Factory> Factories { get; } = [];
     public ObservableCollection<FactoryRow> Rows { get; } = [];
@@ -149,15 +191,22 @@ public sealed partial class FactoriesViewModel : PageViewModel
     [ObservableProperty] private bool _boardLoading;
     [ObservableProperty] private string _askText = "";
 
-    public override bool IsEmpty => Factories.Count == 0;
+    public override bool IsEmpty => HasLoaded && Factories.Count == 0;
+    /// <summary>New Tasks and Queue First: engines with <c>quickWork</c>.</summary>
+    public bool CanQueue => Services.Has(NewTasksViewModel.Feature);
     public override string EmptyText => "No factories yet. A factory takes work items from the tracker and builds them with sessions, asking you where you want it to.";
     public const string QuestionsIntro = "The factory asks where you want it to. Answer, or let it decide.";
     public bool ShowsBoard => BoardFactory is not null;
 
     partial void OnBoardFactoryChanged(Factory? value) => OnPropertyChanged(nameof(ShowsBoard));
 
+    /// <summary>
+    /// The board that is open loads beside the list rather than after it: <c>factory.board</c> can take seconds, and
+    /// what the page showed stays until the new data is there.
+    /// </summary>
     protected override async Task LoadCoreAsync()
     {
+        var board = BoardFactory is { } showing ? ShowBoardAsync(showing, false) : Task.CompletedTask;
         List<Factory> factories;
         try
         {
@@ -167,7 +216,6 @@ public sealed partial class FactoriesViewModel : PageViewModel
         {
             factories = (await Api.DataAsync("factories.status")).Objects("factories").Select(Factory.Parse).ToList();
         }
-        Replace(Factories, factories);
         IReadOnlyList<SessionInfo> sessions = [];
         try
         {
@@ -177,9 +225,29 @@ public sealed partial class FactoriesViewModel : PageViewModel
         {
             // The rows go without the sessions about them.
         }
-        Replace(Rows, factories.Select(f => new FactoryRow(f, Mindmill.Client.Structure.SessionGroups.AboutFactory(sessions, f.Id))));
+        Show(factories, factories.Select(f => new FactoryRow(f, Mindmill.Client.Structure.SessionGroups.AboutFactory(sessions, f.Id))).ToList());
+        if (BoardFactory is { } open)
+        {
+            if (factories.FirstOrDefault(f => f.Id == open.Id) is { } again) BoardFactory = again;
+            else BoardFactory = null;
+        }
+        Remember();
+        await board;
+    }
+
+    private bool _listed;
+
+    private void Show(IReadOnlyList<Factory> factories, IReadOnlyList<FactoryRow> rows)
+    {
+        _listed = true;
+        Replace(Factories, factories);
+        Replace(Rows, rows);
         Replace(Questions, factories.SelectMany(f => f.Questions.Select(q => new FactoryQuestionViewModel(f, q))));
-        if (BoardFactory is { } open && factories.FirstOrDefault(f => f.Id == open.Id) is { } again) await ShowBoardAsync(again, false);
+    }
+
+    private void Remember()
+    {
+        if (_listed) Services.Memory.Set(MemoryKey, new Remembered(Factories.ToList(), Rows.ToList(), BoardFactory?.Id));
     }
 
     public static string StatusTitle(string status) => status switch
@@ -208,25 +276,61 @@ public sealed partial class FactoriesViewModel : PageViewModel
 
     [RelayCommand] private Task OpenBoardAsync(Factory f) => ShowBoardAsync(f, false);
     [RelayCommand] private Task RefreshBoardAsync() => BoardFactory is { } f ? ShowBoardAsync(f, true) : Task.CompletedTask;
-    [RelayCommand] private void CloseBoard() => BoardFactory = null;
 
+    [RelayCommand]
+    private void CloseBoard()
+    {
+        BoardFactory = null;
+        Remember();
+    }
+
+    private int _boardLoads;
+
+    /// <summary>
+    /// Shows a factory's board: the one it showed last at once, if any, then <c>factory.board</c>'s answer over it.
+    /// An answer for a board no longer open, or older than one already shown, is dropped.
+    /// </summary>
     private async Task ShowBoardAsync(Factory f, bool refresh)
     {
+        if (BoardFactory?.Id != f.Id)
+        {
+            Board = Services.Memory.Get<FactoryBoard>(BoardKey(f.Id));
+            Replace(Lanes, Board?.Lanes ?? []);
+        }
         BoardFactory = f;
+        Remember();
+        var n = ++_boardLoads;
         BoardLoading = true;
         try
         {
-            Board = await Api.FactoryBoardAsync(f.Id, refresh);
-            Replace(Lanes, Board.Lanes);
+            var board = await Api.FactoryBoardAsync(f.Id, refresh);
+            if (n != _boardLoads || BoardFactory?.Id != f.Id) return;
+            Board = board;
+            Replace(Lanes, board.Lanes);
+            Services.Memory.Set(BoardKey(f.Id), board);
         }
         catch (Exception e)
         {
-            Services.Notices.Problem(e);
+            if (n == _boardLoads) Services.Notices.Problem(e);
         }
         finally
         {
-            BoardLoading = false;
+            if (n == _boardLoads) BoardLoading = false;
         }
+    }
+
+    /// <summary>New Tasks with this factory picked to queue them in.</summary>
+    [RelayCommand] private void AddTasks() => Services.Navigator.OpenNewTasks(BoardFactory?.Id);
+
+    /// <summary>An Up next item the factory takes first, whatever its rules pick.</summary>
+    [RelayCommand] private Task QueueFirstAsync(BoardCard card) => QueueAsync(card, false);
+
+    [RelayCommand] private Task UnqueueAsync(BoardCard card) => QueueAsync(card, true);
+
+    private async Task QueueAsync(BoardCard card, bool remove)
+    {
+        if (BoardFactory is not { } f) return;
+        if ((await RunActionAsync(FactoryQueue.Action, FactoryQueue.Params(f.Id, [card.WorkItem], remove), reload: false))?.Ok == true) await ShowBoardAsync(f, false);
     }
 
     /// <summary>Back to Up next: an item the factory worked on goes back in the queue.</summary>

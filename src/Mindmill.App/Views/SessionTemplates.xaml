@@ -9,7 +9,8 @@
     xmlns:voice="using:Mindmill.ViewModels.Voice"
     xmlns:proto="using:Mindmill.Client.Protocol"
     xmlns:structure="using:Mindmill.Client.Structure"
-    xmlns:knowledge="using:Mindmill.ViewModels.Knowledge">
+    xmlns:knowledge="using:Mindmill.ViewModels.Knowledge"
+    xmlns:layout="using:Mindmill.ViewModels.Layout">
 
     <!-- One row of the conversation: a day line, folded steps, a message (left: Claude and anyone but the user; right: the user), a status. -->
     <DataTemplate x:Key="ChatRowTemplate" x:DataType="sessions:ChatRowViewModel">
@@ -87,6 +88,170 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- ============ Waiting on you: its cards (here and on its page) and the panel in the overview session and leads ============ -->
+    <DataTemplate x:Key="NeedsYouCardTemplate" x:DataType="sessions:NeedsYouCardViewModel">
+        <Border Style="{StaticResource Card}">
+            <StackPanel Spacing="6">
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.StepLine(StateTitle, Place)}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Top" Command="{x:Bind DismissCommand}" Visibility="{x:Bind CanDismiss}" ToolTipService.ToolTip="Dismiss this question: it no longer waits for you">
+                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    </Button>
+                </Grid>
+                <controls:WrapPanel Visibility="{x:Bind AsksArchive}">
+                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind sessions:NeedsYouCardViewModel.ArchiveAskLine}" VerticalAlignment="Center" />
+                    <Button Content="Keep It Open" Command="{x:Bind AnswerArchiveCommand}">
+                        <Button.CommandParameter>
+                            <x:Boolean>False</x:Boolean>
+                        </Button.CommandParameter>
+                    </Button>
+                    <Button Content="Archive" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerArchiveCommand}">
+                        <Button.CommandParameter>
+                            <x:Boolean>True</x:Boolean>
+                        </Button.CommandParameter>
+                    </Button>
+                </controls:WrapPanel>
+                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Tail, Mode=OneWay}" Visibility="{x:Bind ShowsTail, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                <StackPanel Spacing="4" Visibility="{x:Bind HasDenials, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />
+                    <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind views:Ui.Lines(Denials), Mode=OneWay}" />
+                    <Button Content="Allow for That Session" Command="{x:Bind AllowCommand}" />
+                </StackPanel>
+                <!-- Its choices: side by side, wrapping whole buttons, where the panel runs the whole width; stacked full width on the right side. -->
+                <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}" Visibility="{x:Bind ChoicesInRow, Mode=OneWay}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
+                            <Button Tag="Pick" Click="OnCommand" MaxWidth="380" HorizontalContentAlignment="Left" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+                <ItemsRepeater ItemsSource="{x:Bind Choices}" Visibility="{x:Bind ChoicesStacked, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="6" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
+                            <Button Tag="Pick" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+                <Button Content="Send" Command="{x:Bind SendChoicesCommand}" Visibility="{x:Bind IsMulti, Mode=OneWay}" />
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox PlaceholderText="{x:Bind ReplyPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind Reply, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button Grid.Column="1" Content="Send" Command="{x:Bind SendCommand}" VerticalAlignment="Bottom" />
+                </Grid>
+                <Button Content="Open Session" Command="{x:Bind OpenCommand}" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- A session whose pull request merged or closed: keep it, or archive it (and clean up). -->
+    <DataTemplate x:Key="DoneCardTemplate" x:DataType="sessions:DoneCardViewModel">
+        <Border Style="{StaticResource Card}">
+            <StackPanel Spacing="4">
+                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
+                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" />
+                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Question}" Visibility="{x:Bind views:Ui.VisibleText(Question)}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Detail}" Visibility="{x:Bind views:Ui.VisibleText(Detail)}" />
+                <controls:WrapPanel>
+                    <Button Content="Keep" Command="{x:Bind AnswerCommand}" CommandParameter="keep" />
+                    <Button Content="Archive" Command="{x:Bind AnswerCommand}" CommandParameter="archive" />
+                    <Button Content="Archive and Clean Up" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerCommand}" CommandParameter="cleanUp" Visibility="{x:Bind CanCleanUp}" />
+                    <Button Content="Open Session" Command="{x:Bind OpenCommand}" />
+                </controls:WrapPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- "Waiting on you" in the overview session and in leads, answerable in place. It runs the whole width above the input
+         (the default) or across the top, or down the right side; the grip drags it to another place, its menu puts it back,
+         and the line beside it resizes it. What doesn't fit scrolls. -->
+    <DataTemplate x:Key="WaitingPanelTemplate" x:DataType="sessions:WaitingPanelViewModel">
+        <Grid Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="4" Padding="10,6,18,6" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.ContextFlyout>
+                    <MenuFlyout>
+                        <ToggleMenuFlyoutItem Text="{x:Bind layout:PanelDocks.TopTitle}" IsChecked="{x:Bind AtTop, Mode=OneWay}" Command="{x:Bind MoveCommand}" CommandParameter="top" />
+                        <ToggleMenuFlyoutItem Text="{x:Bind layout:PanelDocks.BottomTitle}" IsChecked="{x:Bind AtBottom, Mode=OneWay}" Command="{x:Bind MoveCommand}" CommandParameter="bottom" />
+                        <ToggleMenuFlyoutItem Text="{x:Bind layout:PanelDocks.TrailingTitle}" IsChecked="{x:Bind AtSide, Mode=OneWay}" Command="{x:Bind MoveCommand}" CommandParameter="trailing" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="{x:Bind layout:PanelDocks.DefaultPlaceTitle}" Command="{x:Bind MoveToDefaultCommand}" />
+                    </MenuFlyout>
+                </Grid.ContextFlyout>
+                <controls:PanelGrip Width="24" Height="24" VerticalAlignment="Center" AutomationProperties.Name="Move this panel"
+                                    ToolTipService.ToolTip="{x:Bind sessions:WaitingPanelViewModel.GripTooltip}">
+                    <FontIcon Glyph="&#xE700;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </controls:PanelGrip>
+                <Button Grid.Column="1" Command="{x:Bind ToggleCommand}" Background="Transparent" BorderThickness="0" Padding="4,2"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <controls:WrapPanel>
+                        <FontIcon Glyph="{x:Bind Chevron, Mode=OneWay}" FontSize="10" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Heading}" VerticalAlignment="Center" />
+                        <InfoBadge Style="{StaticResource Badge}" Value="{x:Bind Total, Mode=OneWay}" Visibility="{x:Bind HasTotal, Mode=OneWay}" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind HasDone, Mode=OneWay}" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource ChipText}" Text="{x:Bind DoneText, Mode=OneWay}" />
+                        </Border>
+                    </controls:WrapPanel>
+                </Button>
+            </Grid>
+            <ScrollViewer Grid.Row="1" Visibility="{x:Bind IsOpen, Mode=OneWay}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="10" Padding="16,0,16,10">
+                    <ItemsRepeater ItemsSource="{x:Bind Cards}" ItemTemplate="{StaticResource NeedsYouCardTemplate}" />
+                    <ItemsRepeater ItemsSource="{x:Bind Factories}">
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="sessions:FactoryQuestionsRow">
+                                <Border Style="{StaticResource Card}">
+                                    <controls:WrapPanel>
+                                        <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" VerticalAlignment="Center" />
+                                        <Button Content="Open Factory" Tag="OpenFactory" Click="OnCommand" />
+                                    </controls:WrapPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                    <!-- Plan sessions are answered in Plan; this only says they wait there. -->
+                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasPlan, Mode=OneWay}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind PlanText, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind PlanTitles, Mode=OneWay}" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                            <Button Content="Open in Plan" Command="{x:Bind OpenPlanCommand}" />
+                        </StackPanel>
+                    </Border>
+                    <ItemsRepeater ItemsSource="{x:Bind Done}" ItemTemplate="{StaticResource DoneCardTemplate}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DataTemplate>
+
     <!-- A session's chat. Its actions sit in the header beside Strategy, in the same plain menu style; rows stay clean. -->
     <DataTemplate x:Key="ChatTemplate" x:DataType="sessions:ChatViewModel">
         <Grid RowSpacing="6" KeyDown="OnChatKeyDown">
@@ -94,10 +259,9 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <StackPanel Spacing="2">
-                <HyperlinkButton Content="Back to sessions" Click="OnBack" />
+                <HyperlinkButton Content="{x:Bind BackTitle}" Click="OnBack" />
                 <TextBlock Style="{StaticResource SectionHeader}" Text="{x:Bind Title, Mode=OneWay}" />
                 <controls:WrapPanel>
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind StateTitle, Mode=OneWay}" VerticalAlignment="Center" />
@@ -154,255 +318,267 @@
                 <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
                 <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
             </StackPanel>
-            <ScrollViewer x:Name="ChatScroll" Grid.Row="2" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="6">
-                    <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource ChatRowTemplate}" Loaded="OnTranscriptLoaded" />
+            <!-- The conversation, the input, and "Waiting on you" docked beside them (in the overview session and leads). -->
+            <controls:DockedSessionLayout Grid.Row="2" Dock="{x:Bind Waiting.Dock, Mode=TwoWay}" ShownDock="{x:Bind Waiting.ShownDock, Mode=TwoWay}"
+                                          PanelHeight="{x:Bind Waiting.Height, Mode=TwoWay}" PanelWidth="{x:Bind Waiting.Width, Mode=TwoWay}">
+                <ScrollViewer x:Name="ChatScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="6">
+                        <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource ChatRowTemplate}" Loaded="OnTranscriptLoaded" />
 
-                    <!-- The pull request merged or closed: keep the session, or archive it (and clean up). -->
-                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasPrOffer, Mode=OneWay}">
-                        <StackPanel Spacing="4">
-                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind PrOffer.Text, Mode=OneWay}" />
-                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind PrOffer.Question, Mode=OneWay}" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind PrOffer.Detail, Mode=OneWay}" />
-                            <controls:WrapPanel>
-                                <Button Content="Keep" Command="{x:Bind AnswerPrCommand}" CommandParameter="keep" />
-                                <Button Content="Archive" Command="{x:Bind AnswerPrCommand}" CommandParameter="archive" />
-                                <Button Content="Archive and Clean Up" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerPrCommand}" CommandParameter="cleanUp" Visibility="{x:Bind PrOfferCleansUp, Mode=OneWay}" />
-                            </controls:WrapPanel>
-                        </StackPanel>
-                    </Border>
+                        <!-- The pull request merged or closed: keep the session, or archive it (and clean up). -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind HasPrOffer, Mode=OneWay}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind PrOffer.Text, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind PrOffer.Question, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind PrOffer.Detail, Mode=OneWay}" />
+                                <controls:WrapPanel>
+                                    <Button Content="Keep" Command="{x:Bind AnswerPrCommand}" CommandParameter="keep" />
+                                    <Button Content="Archive" Command="{x:Bind AnswerPrCommand}" CommandParameter="archive" />
+                                    <Button Content="Archive and Clean Up" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerPrCommand}" CommandParameter="cleanUp" Visibility="{x:Bind PrOfferCleansUp, Mode=OneWay}" />
+                                </controls:WrapPanel>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- What it wasn't allowed to run. -->
-                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasDenials, Mode=OneWay}">
-                        <StackPanel Spacing="4">
-                            <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />
-                            <ItemsRepeater ItemsSource="{x:Bind Denials}">
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
-                                        <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind}" IsTextSelectionEnabled="True" />
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                            <Button Content="Allow for That Session" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AllowCommand}" />
-                        </StackPanel>
-                    </Border>
+                        <!-- What it wasn't allowed to run. -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind HasDenials, Mode=OneWay}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />
+                                <ItemsRepeater ItemsSource="{x:Bind Denials}">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind}" IsTextSelectionEnabled="True" />
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <Button Content="Allow for That Session" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AllowCommand}" />
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Suggested by this session: each where it would go, Add or Dismiss. -->
-                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasSuggestions, Mode=OneWay}">
-                        <StackPanel Spacing="6">
-                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Suggested by this session" />
-                            <ItemsRepeater ItemsSource="{x:Bind Suggestions}">
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="proto:Suggestion">
-                                        <StackPanel Spacing="2" Margin="0,0,0,8">
-                                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
-                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.SuggestionLine(Section, Summary)}" />
-                                            <controls:WrapPanel>
-                                                <Button Content="Add" Tag="AddSuggestion" Click="OnCommand" />
-                                                <Button Content="Dismiss" Tag="DismissSuggestion" Click="OnCommand" />
-                                            </controls:WrapPanel>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                            <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}" />
-                        </StackPanel>
-                    </Border>
+                        <!-- Suggested by this session: each where it would go, Add or Dismiss. -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind HasSuggestions, Mode=OneWay}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Suggested by this session" />
+                                <ItemsRepeater ItemsSource="{x:Bind Suggestions}">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="proto:Suggestion">
+                                            <StackPanel Spacing="2" Margin="0,0,0,8">
+                                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
+                                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.SuggestionLine(Section, Summary)}" />
+                                                <controls:WrapPanel>
+                                                    <Button Content="Add" Tag="AddSuggestion" Click="OnCommand" />
+                                                    <Button Content="Dismiss" Tag="DismissSuggestion" Click="OnCommand" />
+                                                </controls:WrapPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
 
-                    <!-- It asks to have folders trusted in Claude Code, which background sessions need. -->
-                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasTrustAsk, Mode=OneWay}">
-                        <StackPanel Spacing="6">
-                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind TrustAskTitle, Mode=OneWay}" />
-                            <ItemsRepeater ItemsSource="{x:Bind TrustAskFolders, Mode=OneWay}">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Spacing="2" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
-                                        <TextBlock Text="{x:Bind}" FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{x:Bind TrustAskCaption, Mode=OneWay}" />
-                            <controls:WrapPanel>
-                                <Button Content="Not Now" Command="{x:Bind AnswerTrustCommand}">
-                                    <Button.CommandParameter>
-                                        <x:Boolean>False</x:Boolean>
-                                    </Button.CommandParameter>
-                                </Button>
-                                <Button Content="Trust" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerTrustCommand}">
-                                    <Button.CommandParameter>
-                                        <x:Boolean>True</x:Boolean>
-                                    </Button.CommandParameter>
-                                </Button>
-                            </controls:WrapPanel>
-                        </StackPanel>
-                    </Border>
+                        <!-- It asks to have folders trusted in Claude Code, which background sessions need. -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind HasTrustAsk, Mode=OneWay}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind TrustAskTitle, Mode=OneWay}" />
+                                <ItemsRepeater ItemsSource="{x:Bind TrustAskFolders, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="2" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Text="{x:Bind}" FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{x:Bind TrustAskCaption, Mode=OneWay}" />
+                                <controls:WrapPanel>
+                                    <Button Content="Not Now" Command="{x:Bind AnswerTrustCommand}">
+                                        <Button.CommandParameter>
+                                            <x:Boolean>False</x:Boolean>
+                                        </Button.CommandParameter>
+                                    </Button>
+                                    <Button Content="Trust" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerTrustCommand}">
+                                        <Button.CommandParameter>
+                                            <x:Boolean>True</x:Boolean>
+                                        </Button.CommandParameter>
+                                    </Button>
+                                </controls:WrapPanel>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- It thinks its work is done: nothing is archived until the user says so. -->
-                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasArchiveAsk, Mode=OneWay}">
-                        <StackPanel Spacing="6">
-                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind sessions:ChatViewModel.ArchiveAskTitle}" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:ChatViewModel.ArchiveAskText}" />
-                            <controls:WrapPanel>
-                                <Button Content="Keep It Open" Command="{x:Bind AnswerArchiveCommand}">
-                                    <Button.CommandParameter>
-                                        <x:Boolean>False</x:Boolean>
-                                    </Button.CommandParameter>
-                                </Button>
-                                <Button Content="Archive" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerArchiveCommand}">
-                                    <Button.CommandParameter>
-                                        <x:Boolean>True</x:Boolean>
-                                    </Button.CommandParameter>
-                                </Button>
-                            </controls:WrapPanel>
-                        </StackPanel>
-                    </Border>
+                        <!-- It thinks its work is done: nothing is archived until the user says so. -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind HasArchiveAsk, Mode=OneWay}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind sessions:ChatViewModel.ArchiveAskTitle}" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:ChatViewModel.ArchiveAskText}" />
+                                <controls:WrapPanel>
+                                    <Button Content="Keep It Open" Command="{x:Bind AnswerArchiveCommand}">
+                                        <Button.CommandParameter>
+                                            <x:Boolean>False</x:Boolean>
+                                        </Button.CommandParameter>
+                                    </Button>
+                                    <Button Content="Archive" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerArchiveCommand}">
+                                        <Button.CommandParameter>
+                                            <x:Boolean>True</x:Boolean>
+                                        </Button.CommandParameter>
+                                    </Button>
+                                </controls:WrapPanel>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- It asked through the overview session. -->
-                    <Border Style="{StaticResource Card}" Visibility="{x:Bind HasAsk, Mode=OneWay}">
-                        <StackPanel Spacing="6">
-                            <TextBlock Style="{StaticResource Secondary}" Text="Asked you through the overview session" />
-                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind AskQuestion, Mode=OneWay}" />
-                            <ItemsRepeater ItemsSource="{x:Bind AskOptions}" Layout="{StaticResource ChipWrapLayout}">
+                        <!-- It asked through the overview session. -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind HasAsk, Mode=OneWay}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Style="{StaticResource Secondary}" Text="Asked you through the overview session" />
+                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind AskQuestion, Mode=OneWay}" />
+                                <ItemsRepeater ItemsSource="{x:Bind AskOptions}" Layout="{StaticResource ChipWrapLayout}">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
+                                            <Button Tag="AnswerAsk" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <TextBlock Style="{StaticResource Secondary}" Text="Or write your answer below. Answering here or in the overview session settles it in both." />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The question it waits on: its options are buttons. A click answers at once; several can be ticked in a multi question. -->
+                        <StackPanel Spacing="6" Visibility="{x:Bind HasChoices, Mode=OneWay}">
+                            <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}">
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
-                                        <Button Tag="AnswerAsk" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
-                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                        <Button Tag="Pick" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                            </StackPanel>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                            <TextBlock Style="{StaticResource Secondary}" Text="Or write your answer below. Answering here or in the overview session settles it in both." />
+                            <controls:WrapPanel>
+                                <Button Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendChoicesCommand}" IsEnabled="{x:Bind CanSendChoices, Mode=OneWay}" Visibility="{x:Bind IsMultiChoice, Mode=OneWay}" />
+                            </controls:WrapPanel>
+                        </StackPanel>
+                        <controls:WrapPanel Visibility="{x:Bind CanDismissQuestion, Mode=OneWay}">
+                            <Button Command="{x:Bind DismissQuestionCommand}" ToolTipService.ToolTip="Dismiss this question: it no longer waits for you">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                    <TextBlock Text="Dismiss" />
+                                </StackPanel>
+                            </Button>
+                        </controls:WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind QueuedText, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(QueuedText), Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind LimitLine, Mode=OneWay}" Visibility="{x:Bind IsLimited, Mode=OneWay}" />
+                    <StackPanel Visibility="{x:Bind ShowsIncognitoSwitch, Mode=OneWay}">
+                        <ToggleSwitch Header="Incognito" IsOn="{x:Bind IsIncognito, Mode=OneWay}" Toggled="OnIncognitoToggled" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind IncognitoCaption, Mode=OneWay}" />
+                    </StackPanel>
+                    <!-- Typing / lists the skills; picking one puts its command in the box. -->
+                    <ListView ItemsSource="{x:Bind SkillMatches}" Visibility="{x:Bind ShowsSkills, Mode=OneWay}" MaxHeight="220" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnSkillClick"
+                              ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="proto:SkillInfo">
+                                <StackPanel Margin="0,4">
+                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Command}" />
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Description}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <!-- Long pastes wait here as chips instead of filling the box; a click shows the text. -->
+                    <ItemsRepeater ItemsSource="{x:Bind Pastes}" Layout="{StaticResource ChipWrapLayout}" Visibility="{x:Bind HasPastes, Mode=OneWay}">
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="structure:PastedText">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button ToolTipService.ToolTip="Show the pasted text">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE77F;" FontSize="12" />
+                                            <TextBlock Text="{x:Bind Label}" />
+                                        </StackPanel>
+                                        <Button.Flyout>
+                                            <Flyout>
+                                                <ScrollViewer MaxHeight="420" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                                                    <TextBlock Style="{StaticResource Body}" FontFamily="Consolas" Text="{x:Bind Text}" IsTextSelectionEnabled="True" />
+                                                </ScrollViewer>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Button Tag="RemovePaste" Click="OnCommand" ToolTipService.ToolTip="Remove this pasted text" AutomationProperties.Name="Remove this pasted text">
+                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                    </Button>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                    <!-- Claude Code runs it in the background and its lead talks to it; what the user writes below goes to it too.
+                         While it is blocked on something the Mac can read, that shows with a button per option. -->
+                    <Border Style="{StaticResource Card}" Visibility="{x:Bind IsBackground, Mode=OneWay}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Text="{x:Bind BackgroundText, Mode=OneWay}"
+                                       Visibility="{x:Bind ShowsBackgroundNote, Mode=OneWay}"
+                                       Foreground="{x:Bind views:SessionTemplates.BackgroundNoteBrush(IsBlocked), Mode=OneWay}" />
+                            <StackPanel Spacing="6" Visibility="{x:Bind HasBackgroundPrompt, Mode=OneWay}">
+                                <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{x:Bind BackgroundPromptCaption, Mode=OneWay}"
+                                           Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                           Text="{x:Bind BackgroundPromptTitle, Mode=OneWay}" Visibility="{x:Bind HasBackgroundPromptTitle, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                           Text="{x:Bind BackgroundPromptDetail, Mode=OneWay}" Visibility="{x:Bind HasBackgroundQuestionDetail, Mode=OneWay}" />
+                                <Border Padding="8" CornerRadius="6" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                        Visibility="{x:Bind HasBackgroundPermissionDetail, Mode=OneWay}">
+                                    <TextBlock TextWrapping="Wrap" IsTextSelectionEnabled="True" FontFamily="Cascadia Mono, Consolas"
+                                               Text="{x:Bind BackgroundPromptDetail, Mode=OneWay}" />
+                                </Border>
+                                <ItemsRepeater ItemsSource="{x:Bind BackgroundOptions}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="6" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="sessions:BackgroundOptionViewModel">
+                                            <Button Tag="AnswerBackground" Click="OnCommand" IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
+                            <controls:WrapPanel>
+                                <Button Command="{x:Bind OpenInTerminalCommand}" ToolTipService.ToolTip="Opens it in a terminal with Claude Code, where you can answer it and write to it">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE756;" FontSize="12" />
+                                        <TextBlock Text="Open in Terminal" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{x:Bind StopCommand}" Visibility="{x:Bind CanStopBackground, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE71A;" FontSize="12" />
+                                        <TextBlock Text="Stop" />
+                                    </StackPanel>
+                                </Button>
+                            </controls:WrapPanel>
                         </StackPanel>
                     </Border>
-
-                    <!-- The question it waits on: its options are buttons. A click answers at once; several can be ticked in a multi question. -->
-                    <StackPanel Spacing="6" Visibility="{x:Bind HasChoices, Mode=OneWay}">
-                        <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}">
-                            <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
-                                    <Button Tag="Pick" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
-                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsRepeater.ItemTemplate>
-                        </ItemsRepeater>
-                        <controls:WrapPanel>
-                            <Button Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendChoicesCommand}" IsEnabled="{x:Bind CanSendChoices, Mode=OneWay}" Visibility="{x:Bind IsMultiChoice, Mode=OneWay}" />
-                        </controls:WrapPanel>
-                    </StackPanel>
-                    <controls:WrapPanel Visibility="{x:Bind CanDismissQuestion, Mode=OneWay}">
-                        <Button Command="{x:Bind DismissQuestionCommand}" ToolTipService.ToolTip="Dismiss this question: it no longer waits for you">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                <TextBlock Text="Dismiss" />
-                            </StackPanel>
-                        </Button>
-                    </controls:WrapPanel>
+                    <Grid ColumnSpacing="6" Visibility="{x:Bind ShowsComposer, Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Loaded="OnComposerLoaded" Paste="OnComposerPaste" PlaceholderText="{x:Bind Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200" IsReadOnly="{x:Bind IsLimited, Mode=OneWay}"
+                                 Text="{x:Bind Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendCommand}" IsEnabled="{x:Bind CanSend, Mode=OneWay}" VerticalAlignment="Bottom" />
+                    </Grid>
                 </StackPanel>
-            </ScrollViewer>
-            <StackPanel Grid.Row="3" Spacing="4">
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind QueuedText, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(QueuedText), Mode=OneWay}" />
-                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind LimitLine, Mode=OneWay}" Visibility="{x:Bind IsLimited, Mode=OneWay}" />
-                <StackPanel Visibility="{x:Bind ShowsIncognitoSwitch, Mode=OneWay}">
-                    <ToggleSwitch Header="Incognito" IsOn="{x:Bind IsIncognito, Mode=OneWay}" Toggled="OnIncognitoToggled" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind IncognitoCaption, Mode=OneWay}" />
-                </StackPanel>
-                <!-- Typing / lists the skills; picking one puts its command in the box. -->
-                <ListView ItemsSource="{x:Bind SkillMatches}" Visibility="{x:Bind ShowsSkills, Mode=OneWay}" MaxHeight="220" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnSkillClick"
-                          ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="proto:SkillInfo">
-                            <StackPanel Margin="0,4">
-                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Command}" />
-                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Description}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-                <!-- Long pastes wait here as chips instead of filling the box; a click shows the text. -->
-                <ItemsRepeater ItemsSource="{x:Bind Pastes}" Layout="{StaticResource ChipWrapLayout}" Visibility="{x:Bind HasPastes, Mode=OneWay}">
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="structure:PastedText">
-                            <StackPanel Orientation="Horizontal" Spacing="2">
-                                <Button ToolTipService.ToolTip="Show the pasted text">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon Glyph="&#xE77F;" FontSize="12" />
-                                        <TextBlock Text="{x:Bind Label}" />
-                                    </StackPanel>
-                                    <Button.Flyout>
-                                        <Flyout>
-                                            <ScrollViewer MaxHeight="420" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                                                <TextBlock Style="{StaticResource Body}" FontFamily="Consolas" Text="{x:Bind Text}" IsTextSelectionEnabled="True" />
-                                            </ScrollViewer>
-                                        </Flyout>
-                                    </Button.Flyout>
-                                </Button>
-                                <Button Tag="RemovePaste" Click="OnCommand" ToolTipService.ToolTip="Remove this pasted text" AutomationProperties.Name="Remove this pasted text">
-                                    <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                </Button>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-                <!-- Claude Code runs it in the background and its lead talks to it: no message box. Open it in a terminal to write to it.
-                     While it is blocked on something the Mac can read, that shows with a button per option. -->
-                <Border Style="{StaticResource Card}" Visibility="{x:Bind IsBackground, Mode=OneWay}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Text="{x:Bind BackgroundText, Mode=OneWay}"
-                                   Visibility="{x:Bind ShowsBackgroundNote, Mode=OneWay}"
-                                   Foreground="{x:Bind views:SessionTemplates.BackgroundNoteBrush(IsBlocked), Mode=OneWay}" />
-                        <StackPanel Spacing="6" Visibility="{x:Bind HasBackgroundPrompt, Mode=OneWay}">
-                            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{x:Bind sessions:ChatViewModel.BackgroundPromptCaption}"
-                                       Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                       Text="{x:Bind BackgroundPromptTitle, Mode=OneWay}" Visibility="{x:Bind HasBackgroundPromptTitle, Mode=OneWay}" />
-                            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                       Text="{x:Bind BackgroundPromptDetail, Mode=OneWay}" Visibility="{x:Bind HasBackgroundPromptDetail, Mode=OneWay}" />
-                            <ItemsRepeater ItemsSource="{x:Bind BackgroundOptions}">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Spacing="6" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="sessions:BackgroundOptionViewModel">
-                                        <Button Tag="AnswerBackground" Click="OnCommand" IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
-                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                        </StackPanel>
-                        <controls:WrapPanel>
-                            <Button Command="{x:Bind OpenInTerminalCommand}" ToolTipService.ToolTip="Opens it in a terminal with Claude Code, where you can answer it and write to it">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon Glyph="&#xE756;" FontSize="12" />
-                                    <TextBlock Text="Open in Terminal" />
-                                </StackPanel>
-                            </Button>
-                            <Button Command="{x:Bind StopCommand}" Visibility="{x:Bind CanStopBackground, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon Glyph="&#xE71A;" FontSize="12" />
-                                    <TextBlock Text="Stop" />
-                                </StackPanel>
-                            </Button>
-                        </controls:WrapPanel>
-                    </StackPanel>
-                </Border>
-                <Grid ColumnSpacing="6" Visibility="{x:Bind ShowsComposer, Mode=OneWay}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox Loaded="OnComposerLoaded" Paste="OnComposerPaste" PlaceholderText="{x:Bind Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200" IsReadOnly="{x:Bind IsLimited, Mode=OneWay}"
-                             Text="{x:Bind Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendCommand}" IsEnabled="{x:Bind CanSend, Mode=OneWay}" VerticalAlignment="Bottom" />
-                </Grid>
-            </StackPanel>
+                <ContentControl Content="{x:Bind Waiting, Mode=OneWay}" ContentTemplate="{StaticResource WaitingPanelTemplate}" Visibility="{x:Bind ShowsWaiting, Mode=OneWay}"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                <controls:SplitHandle />
+            </controls:DockedSessionLayout>
         </Grid>
     </DataTemplate>
 
@@ -540,6 +716,8 @@
                             <CheckBox Content="As a lead with helpers" IsChecked="{x:Bind AsLead, Mode=TwoWay}" />
                             <NumberBox Header="Helpers" Value="{x:Bind HelpersValue, Mode=TwoWay}" Minimum="1" Maximum="8" SpinButtonPlacementMode="Compact" Visibility="{x:Bind AsLead, Mode=OneWay}" />
                             <Button Content="Start" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind StartCommand}" VerticalAlignment="Bottom" />
+                            <Button Content="New Tasks" Command="{x:Bind NewTasksCommand}" Visibility="{x:Bind CanCreateTasks}" VerticalAlignment="Bottom"
+                                    ToolTipService.ToolTip="Tasks straight into the tracker, one per line, without a session; queue them in a factory if you like" />
                         </controls:WrapPanel>
                     </StackPanel>
                     <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
@@ -554,67 +732,6 @@
     </DataTemplate>
 
     <!-- ============ Waiting on you ============ -->
-    <DataTemplate x:Key="NeedsYouCardTemplate" x:DataType="sessions:NeedsYouCardViewModel">
-        <Border Style="{StaticResource Card}">
-            <StackPanel Spacing="6">
-                <Grid ColumnSpacing="6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.StepLine(StateTitle, Place)}" />
-                    </StackPanel>
-                    <Button Grid.Column="1" VerticalAlignment="Top" Command="{x:Bind DismissCommand}" Visibility="{x:Bind CanDismiss}" ToolTipService.ToolTip="Dismiss this question: it no longer waits for you">
-                        <FontIcon Glyph="&#xE711;" FontSize="12" />
-                    </Button>
-                </Grid>
-                <controls:WrapPanel Visibility="{x:Bind AsksArchive}">
-                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind sessions:NeedsYouCardViewModel.ArchiveAskLine}" VerticalAlignment="Center" />
-                    <Button Content="Keep It Open" Command="{x:Bind AnswerArchiveCommand}">
-                        <Button.CommandParameter>
-                            <x:Boolean>False</x:Boolean>
-                        </Button.CommandParameter>
-                    </Button>
-                    <Button Content="Archive" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerArchiveCommand}">
-                        <Button.CommandParameter>
-                            <x:Boolean>True</x:Boolean>
-                        </Button.CommandParameter>
-                    </Button>
-                </controls:WrapPanel>
-                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Tail, Mode=OneWay}" Visibility="{x:Bind ShowsTail, Mode=OneWay}" IsTextSelectionEnabled="True" />
-                <StackPanel Spacing="4" Visibility="{x:Bind HasDenials, Mode=OneWay}">
-                    <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />
-                    <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind views:Ui.Lines(Denials), Mode=OneWay}" />
-                    <Button Content="Allow for That Session" Command="{x:Bind AllowCommand}" />
-                </StackPanel>
-                <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}">
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
-                            <Button Tag="Pick" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
-                                    <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-                <Button Content="Send" Command="{x:Bind SendChoicesCommand}" Visibility="{x:Bind IsMulti, Mode=OneWay}" />
-                <Grid ColumnSpacing="6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox PlaceholderText="{x:Bind ReplyPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind Reply, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button Grid.Column="1" Content="Send" Command="{x:Bind SendCommand}" VerticalAlignment="Bottom" />
-                </Grid>
-                <Button Content="Open Session" Command="{x:Bind OpenCommand}" />
-            </StackPanel>
-        </Border>
-    </DataTemplate>
-
     <DataTemplate x:Key="Page.NeedsYouViewModel" x:DataType="sessions:NeedsYouViewModel">
         <ScrollViewer Padding="{StaticResource PageMargin}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="6">
@@ -640,26 +757,7 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
                 <ItemsRepeater ItemsSource="{x:Bind Cards}" ItemTemplate="{StaticResource NeedsYouCardTemplate}" />
-                <ItemsRepeater ItemsSource="{x:Bind Done}">
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="sessions:DoneCardViewModel">
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
-                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" />
-                                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Question}" Visibility="{x:Bind views:Ui.VisibleText(Question)}" />
-                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Detail}" Visibility="{x:Bind views:Ui.VisibleText(Detail)}" />
-                                    <controls:WrapPanel>
-                                        <Button Content="Keep" Command="{x:Bind AnswerCommand}" CommandParameter="keep" />
-                                        <Button Content="Archive" Command="{x:Bind AnswerCommand}" CommandParameter="archive" />
-                                        <Button Content="Archive and Clean Up" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AnswerCommand}" CommandParameter="cleanUp" Visibility="{x:Bind CanCleanUp}" />
-                                        <Button Content="Open Session" Command="{x:Bind OpenCommand}" />
-                                    </controls:WrapPanel>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
+                <ItemsRepeater ItemsSource="{x:Bind Done}" ItemTemplate="{StaticResource DoneCardTemplate}" />
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>
