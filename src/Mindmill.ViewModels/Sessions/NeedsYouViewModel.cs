@@ -19,6 +19,8 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
     public ObservableCollection<string> Denials { get; } = [];
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsTail))] private string _tail = "";
+    /// <summary>What its question shows to look at: the Review options button, above its text.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPreviews), nameof(PreviewsTitle))] private ChoicePreviews? _previews;
     [ObservableProperty] private string _reply = "";
     [ObservableProperty] private bool _isSending;
     [ObservableProperty] private bool _isMulti;
@@ -37,6 +39,8 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
     public bool HasChoices => Choices.Count > 0;
     public bool HasDenials => Denials.Count > 0;
     public bool HasAsk => Session.Asks is not null;
+    public bool HasPreviews => Previews is not null && !AsksArchive;
+    public string PreviewsTitle => Previews?.ButtonTitle ?? "";
     /// <summary>It asks to be archived: Keep It Open or Archive instead of its reply. The X also keeps it open.</summary>
     public bool AsksArchive => Session.AsksArchive;
     public bool ShowsTail => !AsksArchive && !string.IsNullOrWhiteSpace(Tail);
@@ -53,6 +57,7 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
             var last = log.Items.LastOrDefault(i => i.Role == "assistant");
             var text = last is null ? "" : ChoiceBlocks.WithoutBlocks(last.Text).Trim();
             Tail = text.Length > 600 ? "…" + text[^600..] : text;
+            Previews = last?.Previews;
             var q = TranscriptRows.OpenQuestion(log.Items, log.Session ?? Session, Session.State, false);
             IsMulti = q?.Multi == true;
             Choices.Clear();
@@ -65,6 +70,7 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
         catch (Exception)
         {
             Tail = "";
+            Previews = null;
         }
         OnPropertyChanged(nameof(HasChoices));
         OnPropertyChanged(nameof(HasDenials));
@@ -163,6 +169,12 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
     }
 
     [RelayCommand] private void Open() => services.Navigator.OpenSession(Session.Id);
+
+    [RelayCommand]
+    private void OpenPreviews()
+    {
+        if (Previews is { } p) services.Navigator.OpenPreview(p.Id, "index.html", "Options");
+    }
 }
 
 /// <summary>A session whose pull request merged or closed, asking whether to keep or archive it.</summary>

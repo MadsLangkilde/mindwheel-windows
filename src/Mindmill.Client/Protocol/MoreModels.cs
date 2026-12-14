@@ -56,8 +56,25 @@ public sealed record FolderEntry(string Name, string Path, bool Repository)
     public static FolderEntry Parse(JsonObject o) => new(o.Str("name") ?? "", o.Str("path") ?? "", o.Bool("repository") == true);
 }
 
-/// <summary>Why a board card waits for the user: a factory question, a session's question, or something it was refused.</summary>
-public sealed record CardWait(string Kind, string Text, IReadOnlyList<string> Options);
+/// <summary>
+/// Why a board card waits for the user: a factory question, a session's question (with <see cref="Previews"/> when it
+/// shows something to look at), something it was refused, or an open pull request to review (<see cref="Pr"/>).
+/// </summary>
+public sealed record CardWait(string Kind, string Text, IReadOnlyList<string> Options)
+{
+    public ChoicePreviews? Previews { get; init; }
+    public CardPullRequest? Pr { get; init; }
+
+    public bool IsReview => Kind == "review";
+
+    public static CardWait Parse(JsonObject w) => new(w.Str("kind") ?? "question", w.Str("text") ?? "", w.Strings("options"))
+    {
+        Previews = ChoicePreviews.Parse(w.Obj("previews")),
+        Pr = w.Obj("pr") is { } pr && pr.Int("number") is { } n ? new CardPullRequest(n, pr.Str("url") ?? "", pr.Str("title") ?? "") : null,
+    };
+}
+
+public sealed record CardPullRequest(int Number, string Url, string Title);
 
 public sealed record BoardCard(int WorkItem, string Title, string Scope, string Kind, string Lane, bool Bug, string? Url, string? Strategy)
 {
@@ -90,7 +107,7 @@ public sealed record BoardCard(int WorkItem, string Title, string Scope, string 
         Now = o.Str("now"), Session = o.Text("session"), SessionTitle = o.Str("sessionTitle"), Helpers = o.Int("helpers") ?? 0,
         Questions = o.Int("questions") ?? 0, AnsweredForYou = o.Int("answeredForYou") ?? 0, Active = o.Bool("active") == true, Busy = o.Bool("busy") == true,
         Unassigned = o.Bool("unassigned") == true, Continues = o.Bool("continues") == true, Queued = o.Bool("queued") == true,
-        Waits = o.Obj("waits") is { } w ? new CardWait(w.Str("kind") ?? "question", w.Str("text") ?? "", w.Strings("options")) : null,
+        Waits = o.Obj("waits") is { } w ? CardWait.Parse(w) : null,
         Landing = o.Obj("landing") is { } l ? Protocol.Landing.Parse(l) : null,
         Question = o.Obj("waits")?.Text("question"),
     };

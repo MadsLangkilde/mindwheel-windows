@@ -46,6 +46,8 @@
                     BorderBrush="{x:Bind views:SessionTemplates.MatchBrush(IsMatch, IsCurrentMatch), Mode=OneWay}">
                 <StackPanel Spacing="4">
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.Heading(RoleTitle, SenderGlyph, Time)}" />
+                    <!-- What the reply asks to look at: above its text, which may still name the files. -->
+                    <Button Tag="OpenPreviews" Click="OnCommand" Content="{x:Bind PreviewsTitle}" Visibility="{x:Bind HasPreviews}" />
                     <!-- From someone else: folded to a line; click to read it all. -->
                     <HyperlinkButton Visibility="{x:Bind ShowsFolded, Mode=OneWay}" Command="{x:Bind ToggleCommand}" Padding="0">
                         <TextBlock Style="{StaticResource Body}" Text="{x:Bind FoldedText}" />
@@ -53,7 +55,6 @@
                     <TextBlock Style="{StaticResource Body}" views:Linked.Pieces="{x:Bind Pieces}" IsTextSelectionEnabled="True" Visibility="{x:Bind ShowsFull, Mode=OneWay}" />
                     <HyperlinkButton Content="Fold" Visibility="{x:Bind views:SessionTemplates.Both(IsFromSomeoneElse, IsExpanded), Mode=OneWay}" Command="{x:Bind ToggleCommand}" Padding="0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:Ui.Lines(PastOptions)}" Visibility="{x:Bind HasPastOptions}" />
-                    <Button Tag="OpenPreviews" Click="OnCommand" Content="{x:Bind PreviewsTitle}" Visibility="{x:Bind HasPreviews}" />
                     <!-- A capture block: pages Claude can't open. Each opens in Mindmill's own browser, where the user signs in and shares it. -->
                     <ItemsRepeater ItemsSource="{x:Bind Captures}" Visibility="{x:Bind HasCaptures}">
                         <ItemsRepeater.Layout>
@@ -118,6 +119,7 @@
                         </Button.CommandParameter>
                     </Button>
                 </controls:WrapPanel>
+                <Button Command="{x:Bind OpenPreviewsCommand}" Content="{x:Bind PreviewsTitle, Mode=OneWay}" Visibility="{x:Bind HasPreviews, Mode=OneWay}" />
                 <TextBlock Style="{StaticResource Body}" Text="{x:Bind Tail, Mode=OneWay}" Visibility="{x:Bind ShowsTail, Mode=OneWay}" IsTextSelectionEnabled="True" />
                 <StackPanel Spacing="4" Visibility="{x:Bind HasDenials, Mode=OneWay}">
                     <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />

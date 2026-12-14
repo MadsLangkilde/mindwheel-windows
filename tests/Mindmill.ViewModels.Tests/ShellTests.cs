@@ -261,7 +261,7 @@ public class ShellTests
         var again = Assert.IsType<FactoriesViewModel>(shell.Page);
         Assert.NotSame(factories, again);
         Assert.Equal("factories", shell.SelectedSection);
-        Assert.Equal("Crash", again.Lanes.Single().Cards.Single().Title);
+        Assert.Equal("Crash", again.Lanes.Single().Cards.Single().Card.Title);
 
         shell.OpenNewTasks("f1");
         Assert.Equal("f1", Assert.IsType<NewTasksViewModel>(shell.Page).Factory);

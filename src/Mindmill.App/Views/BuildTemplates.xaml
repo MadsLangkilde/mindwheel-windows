@@ -151,36 +151,59 @@
                                 <UniformGridLayout MinItemWidth="260" ItemsStretch="Fill" MinColumnSpacing="8" MinRowSpacing="8" />
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="proto:BoardLane">
+                                <DataTemplate x:DataType="build:BoardLaneViewModel">
                                     <StackPanel Spacing="4" VerticalAlignment="Top">
                                         <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Header}" />
                                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Caption}" />
                                         <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind Empty}" Visibility="{x:Bind IsEmpty}" />
                                         <ItemsRepeater ItemsSource="{x:Bind Cards}">
                                             <ItemsRepeater.ItemTemplate>
-                                                <DataTemplate x:DataType="proto:BoardCard">
+                                                <DataTemplate x:DataType="build:BoardCardViewModel">
                                                     <Border Style="{StaticResource Card}">
                                                         <StackPanel Spacing="2">
                                                             <HyperlinkButton Tag="OpenCard" Click="OnCommand" Padding="0">
-                                                                <TextBlock TextWrapping="Wrap" Text="{x:Bind Heading}" />
+                                                                <TextBlock TextWrapping="Wrap" Text="{x:Bind Card.Heading}" />
                                                             </HyperlinkButton>
-                                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Now}" Visibility="{x:Bind views:Ui.VisibleText(Now)}" />
-                                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind SessionTitle}" Visibility="{x:Bind views:Ui.VisibleText(SessionTitle)}" />
-                                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind QuestionsText}" Visibility="{x:Bind views:Ui.VisibleText(QuestionsText)}" />
-                                                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind Waits.Text}" Visibility="{x:Bind views:Ui.VisibleIf(Waits)}" />
-                                                            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind Busy}" />
+                                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Card.Now}" Visibility="{x:Bind views:Ui.VisibleText(Card.Now)}" />
+                                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Card.SessionTitle}" Visibility="{x:Bind views:Ui.VisibleText(Card.SessionTitle)}" />
+                                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Card.QuestionsText}" Visibility="{x:Bind views:Ui.VisibleText(Card.QuestionsText)}" />
+                                                            <!-- What its session's question shows to look at: above the question, which may still name the files. -->
+                                                            <Button Content="{x:Bind PreviewsTitle}" Command="{x:Bind OpenPreviewsCommand}" Visibility="{x:Bind HasPreviews}" />
+                                                            <TextBlock Style="{StaticResource Body}" Text="{x:Bind WaitText}" Visibility="{x:Bind views:Ui.VisibleText(WaitText)}" />
+                                                            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind Card.Busy}" />
+                                                            <!-- An open pull request the factory leaves to the user: their word on it, in place. -->
+                                                            <StackPanel Spacing="6" Margin="0,4,0,0" Visibility="{x:Bind ShowsReview}">
+                                                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind PrTitle}" Visibility="{x:Bind views:Ui.VisibleText(PrTitle)}" />
+                                                                <controls:WrapPanel>
+                                                                    <Button Content="Approve and Complete" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ApproveCommand}" IsEnabled="{x:Bind CanAnswer, Mode=OneWay}"
+                                                                            ToolTipService.ToolTip="Completes the pull request as soon as its checks pass" />
+                                                                    <Button Content="Ask for Changes…" Command="{x:Bind ToggleChangesCommand}" IsEnabled="{x:Bind CanAnswer, Mode=OneWay}" />
+                                                                    <Button Content="Review with Claude" Command="{x:Bind ClaudeCommand}" IsEnabled="{x:Bind CanAnswer, Mode=OneWay}" />
+                                                                    <Button Content="Open" Command="{x:Bind OpenPrCommand}" Visibility="{x:Bind CanOpenPr}" ToolTipService.ToolTip="Open the pull request" />
+                                                                    <Button Content="Someone Else Reviews" Command="{x:Bind OthersCommand}" IsEnabled="{x:Bind CanAnswer, Mode=OneWay}"
+                                                                            ToolTipService.ToolTip="It stops asking you and waits in In review until it is merged" />
+                                                                </controls:WrapPanel>
+                                                                <StackPanel Spacing="6" Visibility="{x:Bind AsksChanges, Mode=OneWay}">
+                                                                    <TextBox PlaceholderText="{x:Bind build:BoardCardViewModel.ChangesPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap"
+                                                                             Text="{x:Bind Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                                    <controls:WrapPanel>
+                                                                        <Button Content="{x:Bind build:BoardCardViewModel.SendChangesTitle}" Command="{x:Bind SendChangesCommand}" IsEnabled="{x:Bind CanSendChanges, Mode=OneWay}" />
+                                                                    </controls:WrapPanel>
+                                                                </StackPanel>
+                                                                <ProgressBar IsIndeterminate="True" Visibility="{x:Bind IsAnswering, Mode=OneWay}" />
+                                                            </StackPanel>
                                                             <!-- Up next: the user's queue comes first. -->
-                                                            <controls:WrapPanel Visibility="{x:Bind views:BuildTemplates.Queueing(IsNext)}">
-                                                                <Border Style="{StaticResource Chip}" Visibility="{x:Bind IsQueued}" VerticalAlignment="Center"
+                                                            <controls:WrapPanel Visibility="{x:Bind views:BuildTemplates.Queueing(Card.IsNext)}">
+                                                                <Border Style="{StaticResource Chip}" Visibility="{x:Bind Card.IsQueued}" VerticalAlignment="Center"
                                                                         ToolTipService.ToolTip="You queued it: the factory takes it first">
                                                                     <TextBlock Style="{StaticResource ChipText}" Text="Queued" />
                                                                 </Border>
-                                                                <Button Content="Unqueue" Tag="Unqueue" Click="OnCommand" Visibility="{x:Bind IsQueued}"
+                                                                <Button Content="Unqueue" Tag="Unqueue" Click="OnCommand" Visibility="{x:Bind Card.IsQueued}"
                                                                         ToolTipService.ToolTip="Out of the queue: the factory's rules decide when it comes" />
-                                                                <Button Content="Queue First" Tag="QueueFirst" Click="OnCommand" Visibility="{x:Bind CanQueueFirst}"
+                                                                <Button Content="Queue First" Tag="QueueFirst" Click="OnCommand" Visibility="{x:Bind Card.CanQueueFirst}"
                                                                         ToolTipService.ToolTip="The factory takes it before what its rules pick" />
                                                             </controls:WrapPanel>
-                                                            <Button Content="Back to Up Next" Tag="Requeue" Click="OnCommand" Visibility="{x:Bind views:Ui.Collapsed(IsNext)}" />
+                                                            <Button Content="Back to Up Next" Tag="Requeue" Click="OnCommand" Visibility="{x:Bind views:Ui.Collapsed(Card.IsNext)}" />
                                                         </StackPanel>
                                                     </Border>
                                                 </DataTemplate>

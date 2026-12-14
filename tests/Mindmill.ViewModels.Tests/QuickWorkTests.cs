@@ -130,8 +130,8 @@ public sealed class QuickWorkTests
         Assert.True(vm.CanQueue);
         await vm.OpenBoardCommand.ExecuteAsync(vm.Factories[0]);
         var cards = vm.Lanes[0].Cards;
-        Assert.True(cards[0].IsQueued);
-        Assert.True(cards[1].CanQueueFirst);
+        Assert.True(cards[0].Card.IsQueued);
+        Assert.True(cards[1].Card.CanQueueFirst);
 
         await vm.QueueFirstCommand.ExecuteAsync(cards[1]);
         await vm.UnqueueCommand.ExecuteAsync(cards[0]);
@@ -182,10 +182,10 @@ public sealed class QuickWorkTests
         Assert.False(again.IsEmpty);
         Assert.Equal("Bugs", again.Rows.Single().Name);
         Assert.Equal("f1", again.BoardFactory?.Id);
-        Assert.Equal("Crash", again.Lanes.Single().Cards.Single().Title);
+        Assert.Equal("Crash", again.Lanes.Single().Cards.Single().Card.Title);
 
         await again.LoadAsync();
-        Assert.Equal("Crash", again.Lanes.Single().Cards.Single().Title);
+        Assert.Equal("Crash", again.Lanes.Single().Cards.Single().Card.Title);
         Assert.True(again.ShowsBoard);
 
         again.CloseBoardCommand.Execute(null);

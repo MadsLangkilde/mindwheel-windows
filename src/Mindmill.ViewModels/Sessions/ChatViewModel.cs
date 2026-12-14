@@ -53,7 +53,7 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     public string StepsTitle => Row.StepsTitle;
     public IReadOnlyList<ToolStep> Steps => Row.Steps;
     public bool HasPreviews => Row.Previews is not null;
-    public string PreviewsTitle => Row.Previews is { Titles.Count: > 0 } p ? $"Review options ({p.Titles.Count})" : "Review options";
+    public string PreviewsTitle => Row.Previews?.ButtonTitle ?? "";
     /// <summary>Pages the reply asks to see: each opens in the app's own browser to share (<c>session.capture</c>).</summary>
     public IReadOnlyList<string> Captures => Row.Captures;
     public bool HasCaptures => Row.Captures.Count > 0;

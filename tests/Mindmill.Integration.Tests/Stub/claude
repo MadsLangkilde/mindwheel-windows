@@ -3,7 +3,8 @@
 # `auth status --json` (signed in), one-shot prompts, and stream-json sessions. A message containing ASK gets a reply
 # ending with a choices block, so the session waits on the user; WRAP UP makes it order its own archiving (`kb crew
 # archive me`, written as the crew order), which the engine turns into a question for the user; SLOW makes the turn
-# take 8 seconds, so a message sent meanwhile waits for it. Every call is logged
+# take 8 seconds, so a message sent meanwhile waits for it. The app's request for previews gets the question again.
+# Every call is logged
 # next to this file.
 import json, os, sys, uuid
 
@@ -57,7 +58,7 @@ for line in sys.stdin:
                 json.dump({"kind": "archive", "to": me, "from": me}, f)
             os.replace(os.path.join(orders, "." + name + ".tmp"), os.path.join(orders, name + ".json"))
         reply = "The work is done."
-    elif "ASK" in text:
+    elif "ASK" in text or "ask the same question again" in text:
         reply = "Which colour should the button be?\n\n```choices\n- Red\n- Blue\n```"
     else:
         reply = "Stub reply: " + text.strip().splitlines()[-1][:120] if text.strip() else "Stub reply."

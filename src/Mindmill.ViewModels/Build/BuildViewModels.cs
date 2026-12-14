@@ -172,7 +172,7 @@ public sealed partial class FactoriesViewModel : PageViewModel
             if (Services.Memory.Get<FactoryBoard>(BoardKey(id)) is { } board)
             {
                 Board = board;
-                Replace(Lanes, board.Lanes);
+                ShowLanes(id, board.Lanes);
             }
         }
         ShowRemembered();
@@ -184,7 +184,7 @@ public sealed partial class FactoriesViewModel : PageViewModel
     public ObservableCollection<Factory> Factories { get; } = [];
     public ObservableCollection<FactoryRow> Rows { get; } = [];
     public ObservableCollection<FactoryQuestionViewModel> Questions { get; } = [];
-    public ObservableCollection<BoardLane> Lanes { get; } = [];
+    public ObservableCollection<BoardLaneViewModel> Lanes { get; } = [];
 
     [ObservableProperty] private Factory? _boardFactory;
     [ObservableProperty] private FactoryBoard? _board;
@@ -295,7 +295,7 @@ public sealed partial class FactoriesViewModel : PageViewModel
         if (BoardFactory?.Id != f.Id)
         {
             Board = Services.Memory.Get<FactoryBoard>(BoardKey(f.Id));
-            Replace(Lanes, Board?.Lanes ?? []);
+            ShowLanes(f.Id, Board?.Lanes ?? []);
         }
         BoardFactory = f;
         Remember();
@@ -306,7 +306,7 @@ public sealed partial class FactoriesViewModel : PageViewModel
             var board = await Api.FactoryBoardAsync(f.Id, refresh);
             if (n != _boardLoads || BoardFactory?.Id != f.Id) return;
             Board = board;
-            Replace(Lanes, board.Lanes);
+            ShowLanes(f.Id, board.Lanes);
             Services.Memory.Set(BoardKey(f.Id), board);
         }
         catch (Exception e)
@@ -319,13 +319,18 @@ public sealed partial class FactoriesViewModel : PageViewModel
         }
     }
 
+    private void ShowLanes(string factory, IReadOnlyList<BoardLane> lanes) =>
+        Replace(Lanes, lanes.Select(l => new BoardLaneViewModel(l, l.Cards.Select(c => new BoardCardViewModel(Services, factory, c, ReloadBoardAsync)).ToList())));
+
+    private Task ReloadBoardAsync() => BoardFactory is { } f ? ShowBoardAsync(f, false) : Task.CompletedTask;
+
     /// <summary>New Tasks with this factory picked to queue them in.</summary>
     [RelayCommand] private void AddTasks() => Services.Navigator.OpenNewTasks(BoardFactory?.Id);
 
     /// <summary>An Up next item the factory takes first, whatever its rules pick.</summary>
-    [RelayCommand] private Task QueueFirstAsync(BoardCard card) => QueueAsync(card, false);
+    [RelayCommand] private Task QueueFirstAsync(BoardCardViewModel card) => QueueAsync(card.Card, false);
 
-    [RelayCommand] private Task UnqueueAsync(BoardCard card) => QueueAsync(card, true);
+    [RelayCommand] private Task UnqueueAsync(BoardCardViewModel card) => QueueAsync(card.Card, true);
 
     private async Task QueueAsync(BoardCard card, bool remove)
     {
@@ -335,25 +340,26 @@ public sealed partial class FactoriesViewModel : PageViewModel
 
     /// <summary>Back to Up next: an item the factory worked on goes back in the queue.</summary>
     [RelayCommand]
-    private async Task RequeueAsync(BoardCard card)
+    private async Task RequeueAsync(BoardCardViewModel card)
     {
         if (BoardFactory is not { } f) return;
-        if ((await RunActionAsync("factory.item.requeue", Wire.Of(("factory", f.Id), ("work_item", card.WorkItem)), reload: false))?.Ok == true) await ShowBoardAsync(f, false);
+        if ((await RunActionAsync("factory.item.requeue", Wire.Of(("factory", f.Id), ("work_item", card.Card.WorkItem)), reload: false))?.Ok == true) await ShowBoardAsync(f, false);
     }
 
     /// <summary>Move All Back to Up Next: every item of a lane goes back in the queue, after asking.</summary>
     [RelayCommand]
-    private async Task RequeueLaneAsync(BoardLane lane)
+    private async Task RequeueLaneAsync(BoardLaneViewModel lane)
     {
         if (BoardFactory is not { } f || lane.Cards.Count == 0) return;
         if (!await Services.Dialogs.ConfirmAsync($"Move {lane.Cards.Count} items back to Up next?", "Move Back")) return;
-        foreach (var c in lane.Cards) await RunActionAsync("factory.item.requeue", Wire.Of(("factory", f.Id), ("work_item", c.WorkItem)), reload: false, announce: false);
+        foreach (var c in lane.Lane.Cards) await RunActionAsync("factory.item.requeue", Wire.Of(("factory", f.Id), ("work_item", c.WorkItem)), reload: false, announce: false);
         await ShowBoardAsync(f, false);
     }
 
     [RelayCommand]
-    private void OpenCard(BoardCard card)
+    private void OpenCard(BoardCardViewModel row)
     {
+        var card = row.Card;
         if (card.Session is { } s) Services.Navigator.OpenSession(s);
         else if (card.Url is { } url) Services.Navigator.OpenUrl(url);
     }

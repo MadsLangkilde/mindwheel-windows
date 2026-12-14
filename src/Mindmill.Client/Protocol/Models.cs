@@ -227,7 +227,7 @@ public sealed record ChatItem(string Role, string Text, bool Pending = false)
         From = i.Obj("from") is { } f ? new ChatSender(f.Str("name") ?? "", f.Str("kind") ?? "app") : null,
         Body = i.Str("body"),
         Spoken = i.Bool("spoken") == true,
-        Previews = i.Obj("previews") is { } p && p.Text("id") is { } id ? new ChoicePreviews(id, p.Strings("titles")) : null,
+        Previews = ChoicePreviews.Parse(i.Obj("previews")),
         Dismissed = i.Bool("dismissed") == true,
     };
 }
@@ -235,7 +235,13 @@ public sealed record ChatItem(string Role, string Text, bool Pending = false)
 public sealed record ChatSender(string Name, string Kind);
 
 /// <summary>A reply's options to look at: <c>preview.get</c> with <c>delivery</c> = <see cref="Id"/>, <c>path</c> index.html.</summary>
-public sealed record ChoicePreviews(string Id, IReadOnlyList<string> Titles);
+public sealed record ChoicePreviews(string Id, IReadOnlyList<string> Titles)
+{
+    /// <summary>The button that opens them, shown above the question's text wherever the question shows.</summary>
+    public string ButtonTitle => Titles.Count > 0 ? $"Review options ({Titles.Count})" : "Review options";
+
+    public static ChoicePreviews? Parse(JsonObject? o) => o?.Text("id") is { } id ? new ChoicePreviews(id, o.Strings("titles")) : null;
+}
 
 /// <summary>What a session or a note suggests for the knowledge base: an inbox entry, added or dismissed.</summary>
 public sealed record Suggestion(string Id, string Section, string Title, string Summary, string Reason)

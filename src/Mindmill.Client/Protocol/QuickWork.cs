@@ -84,3 +84,30 @@ public static class FactoryQueue
     public static JsonObject Params(string factory, IEnumerable<int> workItems, bool remove = false) =>
         Wire.Of(("factory", factory), ("work_items", workItems.Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()), ("remove", remove ? true : null));
 }
+
+/// <summary>
+/// The <c>factory.review</c> action: the user's word on a factory's open pull request, whose card waits in Needs you
+/// with <c>waits.kind: review</c> (engines with <see cref="Feature"/>).
+/// </summary>
+public static class FactoryReview
+{
+    public const string Feature = "factoryReview";
+    public const string Action = "factory.review";
+    public const string Approve = "approve";
+    public const string Changes = "changes";
+    public const string Claude = "claude";
+    public const string Others = "others";
+
+    public static JsonObject Params(string factory, int workItem, string decision, string? note = null) =>
+        Wire.Of(("factory", factory), ("work_item", workItem), ("decision", decision), ("note", decision == Changes ? note?.Trim() : null));
+
+    /// <summary>What the notice bar says the moment a review button is clicked, before the engine answers.</summary>
+    public static string Pending(string decision, int workItem) => decision switch
+    {
+        Approve => $"Approving #{workItem}…",
+        Changes => $"Sending your changes to #{workItem}…",
+        Claude => $"Starting a review of #{workItem}…",
+        Others => $"Leaving #{workItem} to another reviewer…",
+        _ => $"Telling #{workItem}…",
+    };
+}
