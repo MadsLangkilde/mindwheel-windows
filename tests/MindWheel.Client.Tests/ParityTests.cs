@@ -54,11 +54,45 @@ public sealed class ParityTests
         Assert.Equal([2], TranscriptRows.Find(rows, "which"));
         Assert.Equal([1], TranscriptRows.Find(rows, "swift build"));
 
-        var waiting = new SessionInfo("s", "S", "plan", "solo", "waiting", false, 0, 0);
-        Assert.NotNull(TranscriptRows.OpenQuestion(items.Take(4).ToList(), waiting, "waiting", false));
-        Assert.Null(TranscriptRows.OpenQuestion(items.Take(4).ToList(), waiting with { QuestionLeftBehind = true }, "waiting", false));
-        Assert.Null(TranscriptRows.OpenQuestion(items.Take(4).ToList(), waiting, "working", true));
-        Assert.Null(TranscriptRows.OpenQuestion(items, waiting, "waiting", false));
+        var waiting = new SessionInfo("s", "S", "plan", "solo", "waiting", false, 0, 0) { Asking = 3 };
+        Assert.Equal(3, TranscriptRows.OpenQuestion(items.Take(4).ToList(), waiting)?.Index);
+        Assert.Null(TranscriptRows.OpenQuestion(items.Take(4).ToList(), waiting with { QuestionLeftBehind = true }));
+        Assert.Null(TranscriptRows.OpenQuestion(items, waiting));
+    }
+
+    [Fact]
+    public void ButtonsGoOnTheReplyAskingNamesEvenWhenClaudeWroteMoreAfterIt()
+    {
+        var items = new List<ChatItem>
+        {
+            new("user", "Plan the Android work"),
+            new("assistant", Reply),
+            new("tool", "Agent\tAndroid plan"),
+            new("status", "Helper “Android plan” reported back."),
+            new("assistant", "The helper found the isOnline check; I'm reading it now."),
+        };
+        var busy = new SessionInfo("s", "S", "build", "lead", "working", true, 0, 0) { Asking = 1 };
+        var q = TranscriptRows.OpenQuestion(items, busy)!;
+        Assert.Equal(1, q.Index);
+        Assert.Same(items[1], q.Reply);
+        Assert.True(q.Choices.Multi);
+        Assert.Equal(["Postgres (Recommended)", "SQLite", "DuckDB"], q.Choices.Options);
+        Assert.True(TranscriptRows.CanAnswer(busy.Busy, q));
+
+        Assert.Null(TranscriptRows.OpenQuestion(items, busy with { Asking = null }));
+        Assert.False(TranscriptRows.CanAnswer(true, null));
+        Assert.True(TranscriptRows.CanAnswer(false, null));
+        Assert.Null(TranscriptRows.OpenQuestion(items, busy with { Asking = 4 }));
+        Assert.Null(TranscriptRows.OpenQuestion(items, busy with { Asking = 9 }));
+        Assert.Null(TranscriptRows.OpenQuestion([.. items, new ChatItem("user", "SQLite", true)], busy));
+        Assert.Null(TranscriptRows.OpenQuestion(items, busy with { Asks = new OverviewAsk("Ship it?", ["Yes", "No"]) }));
+    }
+
+    [Fact]
+    public void SessionInfoReadsAsking()
+    {
+        Assert.Equal(2, SessionInfo.Parse(Wire.ParseObject("""{"id":"s1","state":"working","busy":true,"asking":2}""")!).Asking);
+        Assert.Null(SessionInfo.Parse(Wire.ParseObject("""{"id":"s1","state":"waiting"}""")!).Asking);
     }
 
     [Fact]

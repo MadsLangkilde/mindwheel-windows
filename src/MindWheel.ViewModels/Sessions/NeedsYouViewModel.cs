@@ -24,6 +24,8 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
     [ObservableProperty] private string _reply = "";
     [ObservableProperty] private bool _isSending;
     [ObservableProperty] private bool _isMulti;
+    /// <summary>A reply can go: it waits, or Claude went on by itself after asking and the answer waits for its turn to end.</summary>
+    [ObservableProperty] private bool _canAnswer = !session.Busy;
     /// <summary>Its choice buttons sit side by side, wrapping whole buttons; stacked full width where the panel is narrow (the right side).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ChoicesStacked))] private bool _choicesInRow = true;
 
@@ -54,14 +56,15 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
         {
             var log = new ChatLog();
             log.Apply(await services.Api.SessionGetAsync(Session.Id, 0), 0);
-            var last = log.Items.LastOrDefault(i => i.Role == "assistant");
-            var text = last is null ? "" : ChoiceBlocks.WithoutBlocks(last.Text).Trim();
+            var q = TranscriptRows.OpenQuestion(log.Items, log.Session ?? Session);
+            CanAnswer = TranscriptRows.CanAnswer(log.Session?.Busy ?? Session.Busy, q);
+            var shown = q?.Reply ?? log.Items.LastOrDefault(i => i.Role == "assistant");
+            var text = shown is null ? "" : ChoiceBlocks.WithoutBlocks(shown.Text).Trim();
             Tail = text.Length > 600 ? "…" + text[^600..] : text;
-            Previews = last?.Previews;
-            var q = TranscriptRows.OpenQuestion(log.Items, log.Session ?? Session, Session.State, false);
-            IsMulti = q?.Multi == true;
+            Previews = shown?.Previews;
+            IsMulti = q?.Choices.Multi == true;
             Choices.Clear();
-            foreach (var o in q?.Options ?? []) Choices.Add(new ChoiceOptionViewModel(o));
+            foreach (var o in q?.Choices.Options ?? []) Choices.Add(new ChoiceOptionViewModel(o));
             if (Session.Asks is { } a && Choices.Count == 0)
                 foreach (var o in a.Options) Choices.Add(new ChoiceOptionViewModel(o));
             Denials.Clear();
@@ -100,7 +103,7 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
 
     private async Task<bool> SendTextAsync(string text)
     {
-        if (text.Length == 0) return false;
+        if (text.Length == 0 || !CanAnswer) return false;
         if (services.Usage.Limited)
         {
             services.Notices.Show(services.Usage.ComposerLine(false), NoticeKind.Problem);

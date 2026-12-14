@@ -96,6 +96,9 @@ public sealed record TranscriptRow(int Index, string Kind, string Role, string T
     public string StepsTitle => Steps.Count == 1 ? Steps[0].Tool + (Steps[0].Summary.Length > 0 ? " · " + Steps[0].Summary : "") : $"{Steps.Count} steps";
 }
 
+/// <summary>The reply at <see cref="Index"/> in the session's items asks the user; its <see cref="Choices"/> are buttons on it.</summary>
+public sealed record WaitingQuestion(int Index, ChatItem Reply, TrailingChoices Choices);
+
 public static class TranscriptRows
 {
     /// <summary>
@@ -160,19 +163,24 @@ public static class TranscriptRows
         return rows.Select((r, n) => r with { Day = marks[n].Day, Time = marks[n].Time }).ToList();
     }
 
-    /// <summary>The last reply's options, as buttons: only while the session waits for the user and hasn't moved past it.</summary>
-    public static TrailingChoices? OpenQuestion(IReadOnlyList<ChatItem> items, SessionInfo? session, string state, bool busy)
+    /// <summary>
+    /// The question the session waits on: the reply its <c>asking</c> names, whose options are buttons on that reply.
+    /// It can be an earlier reply than the last (Claude went on by itself after asking) and stays answerable while
+    /// Claude works; the answer then waits for the turn to end. No <c>asking</c>, or a message to Claude since (one
+    /// just sent, before the session catches up), or a question it put to the overview session instead: none.
+    /// </summary>
+    public static WaitingQuestion? OpenQuestion(IReadOnlyList<ChatItem> items, SessionInfo? session)
     {
-        if (busy || state != "waiting" || session?.QuestionLeftBehind == true || session?.Asks is not null) return null;
-        for (var i = items.Count - 1; i >= 0; i--)
-        {
-            var it = items[i];
-            if (it.Role is "tool" or "status") continue;
-            if (it.Role != "assistant" || it.From is not null) return null;
-            return ChoiceBlocks.Trailing(it.Text);
-        }
-        return null;
+        if (session is not { Asking: { } at, QuestionLeftBehind: false, Asks: null } || at < 0 || at >= items.Count) return null;
+        var reply = items[at];
+        if (reply.Role != "assistant" || reply.From is not null || reply.Dismissed) return null;
+        for (var i = at + 1; i < items.Count; i++)
+            if (items[i].Role is "user" or "error") return null;
+        return ChoiceBlocks.Trailing(reply.Text) is { } choices ? new WaitingQuestion(at, reply, choices) : null;
     }
+
+    /// <summary>Whether a reply can go now: always while it waits, and while Claude works only to answer its question.</summary>
+    public static bool CanAnswer(bool busy, WaitingQuestion? question) => !busy || question is not null;
 
     /// <summary>Indices of rows whose text holds <paramref name="query"/>, for in-session search.</summary>
     public static IReadOnlyList<int> Find(IReadOnlyList<TranscriptRow> rows, string query)

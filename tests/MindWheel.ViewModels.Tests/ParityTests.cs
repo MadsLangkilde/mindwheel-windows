@@ -15,6 +15,7 @@ namespace MindWheel.ViewModels.Tests;
 public sealed class ParityTests
 {
     private const string Reply = "Which database?\n\n```choices\n- Postgres (Recommended)\n- SQLite\n```";
+    private const string Asking = ""","asking":1""";
 
     private static TestWorld WithFeatures(params string[] features)
     {
@@ -32,7 +33,7 @@ public sealed class ParityTests
     public async Task ChoicesAreButtonsAndAnswerAtOnce()
     {
         var w = WithFeatures("dismissQuestion");
-        w.Rpc.On("session.get", Session("waiting"));
+        w.Rpc.On("session.get", Session("waiting", Asking));
         w.Rpc.On("session.send", Wire.Of(("sent", true)));
         var vm = new ChatViewModel(w.Services, "s1");
         await vm.LoadAsync();
@@ -46,12 +47,89 @@ public sealed class ParityTests
         Assert.True(vm.Busy);
     }
 
+    private static JsonObject WentOnAfterAsking(bool asking) => Wire.ParseObject($$"""
+        {"session":{"id":"s1","title":"Database","space":"build","state":"working","busy":true{{(asking ? ""","asking":1""" : "")}}},"count":5,
+         "items":[{"role":"user","text":"Set up the database"},{"role":"assistant","text":{{System.Text.Json.JsonSerializer.Serialize(Reply)}}},
+                  {"role":"tool","text":"Agent\tSchema helper"},{"role":"status","text":"Helper “Schema helper” reported back."},
+                  {"role":"assistant","text":"The helper found two old tables; I'm reading them now."}]}
+        """)!;
+
+    [Fact]
+    public async Task ButtonsSitOnTheAskingReplyAndAnswerWhileClaudeGoesOn()
+    {
+        var w = new TestWorld();
+        w.Rpc.On("session.get", WentOnAfterAsking(asking: true));
+        w.Rpc.On("session.send", Wire.Of(("sent", true)));
+        var vm = new ChatViewModel(w.Services, "s1");
+        await vm.LoadAsync();
+        Assert.True(vm.Busy);
+        Assert.Equal(["Postgres", "SQLite"], vm.Choices.Select(c => c.Label));
+        var asking = vm.Rows.Single(r => r.HasChoices);
+        Assert.Equal(1, asking.Row.Index);
+        Assert.Equal("Which database?", asking.Text);
+        Assert.Equal(vm.Choices, asking.Choices);
+        Assert.False(asking.HasPastOptions);
+        Assert.False(vm.Rows.Last().HasChoices);
+        await vm.PickCommand.ExecuteAsync(asking.Choices[1]);
+        Assert.Equal("SQLite", w.Rpc.CallsTo("session.send").Single().Str("text"));
+        Assert.Empty(vm.Choices);
+        Assert.DoesNotContain(vm.Rows, r => r.HasChoices);
+    }
+
+    [Fact]
+    public async Task NoAskingMeansNoButtons()
+    {
+        var w = new TestWorld();
+        w.Rpc.On("session.get", Session("waiting"));
+        var vm = new ChatViewModel(w.Services, "s1");
+        await vm.LoadAsync();
+        Assert.Empty(vm.Choices);
+        Assert.DoesNotContain(vm.Rows, r => r.HasChoices);
+        Assert.Equal(["· Postgres", "· SQLite"], vm.Rows[1].PastOptions);
+
+        var busy = new TestWorld();
+        busy.Rpc.On("session.get", WentOnAfterAsking(asking: false));
+        var went = new ChatViewModel(busy.Services, "s1");
+        await went.LoadAsync();
+        Assert.Empty(went.Choices);
+        Assert.DoesNotContain(went.Rows, r => r.HasChoices);
+    }
+
+    [Fact]
+    public async Task ACardShowsTheAskingReplyAndTakesAnAnswerWhileClaudeGoesOn()
+    {
+        var w = new TestWorld();
+        w.Rpc.On("session.get", WentOnAfterAsking(asking: true));
+        w.Rpc.On("session.send", Wire.Of(("sent", true)));
+        var session = SessionInfo.Parse(WentOnAfterAsking(asking: true).Obj("session")!);
+        var card = new NeedsYouCardViewModel(w.Services, session, () => Task.CompletedTask);
+        await card.LoadAsync();
+        Assert.Equal("Which database?", card.Tail);
+        Assert.Equal(["Postgres", "SQLite"], card.Choices.Select(c => c.Label));
+        Assert.True(card.CanAnswer);
+        card.Reply = "Postgres, and keep the old tables";
+        await card.SendCommand.ExecuteAsync(null);
+        Assert.Equal("Postgres, and keep the old tables", w.Rpc.CallsTo("session.send").Single().Str("text"));
+
+        var busy = new TestWorld();
+        busy.Rpc.On("session.get", WentOnAfterAsking(asking: false));
+        busy.Rpc.On("session.send", Wire.Of(("sent", true)));
+        var plain = new NeedsYouCardViewModel(busy.Services, SessionInfo.Parse(WentOnAfterAsking(asking: false).Obj("session")!), () => Task.CompletedTask);
+        await plain.LoadAsync();
+        Assert.Equal("The helper found two old tables; I'm reading them now.", plain.Tail);
+        Assert.Empty(plain.Choices);
+        Assert.False(plain.CanAnswer);
+        plain.Reply = "Hello";
+        await plain.SendCommand.ExecuteAsync(null);
+        Assert.Empty(busy.Rpc.CallsTo("session.send"));
+    }
+
     [Fact]
     public async Task MultiChoicesAreTickedThenSentTogether()
     {
         var w = new TestWorld();
         w.Rpc.On("session.get", Wire.ParseObject("""
-            {"session":{"id":"s1","title":"T","state":"waiting"},"count":1,"items":[{"role":"assistant","text":"Which?\n```choices multi\n- A\n- B\n- C\n```"}]}
+            {"session":{"id":"s1","title":"T","state":"waiting","asking":0},"count":1,"items":[{"role":"assistant","text":"Which?\n```choices multi\n- A\n- B\n- C\n```"}]}
             """)!);
         w.Rpc.On("session.send", Wire.Of(("sent", true)));
         var vm = new ChatViewModel(w.Services, "s1");
@@ -322,7 +400,7 @@ public sealed class ParityTests
             {"sessions":[{"id":"s1","title":"Database","space":"build","scope":"acme","state":"waiting","needsYou":true,"updated":2},
                          {"id":"s2","title":"Merged one","space":"build","state":"idle","prOutcome":{"number":7,"state":"merged","asks":true,"cleanUp":true,"text":"PR 7 merged."},"updated":1}]}
             """)!);
-        w.Rpc.On("session.get", Session("waiting"));
+        w.Rpc.On("session.get", Session("waiting", Asking));
         w.Rpc.On("session.send", Wire.Of(("sent", true)));
         w.Rpc.On("session.prAnswer", Wire.Of(("text", "Archived and cleaned up."), ("archived", true)));
         w.Rpc.Action("factories.status", Wire.ParseObject("""{"factories":[{"id":"f1","name":"Bugs","status":"running","questions":[{"id":"q","text":"?","options":[]}]}]}""")!);

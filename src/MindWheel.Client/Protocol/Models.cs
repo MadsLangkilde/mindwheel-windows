@@ -76,6 +76,11 @@ public sealed record SessionInfo(
 
     /// <summary>Its last reply asks, but the user has moved on in a session of the same work: history, not a question.</summary>
     public bool QuestionLeftBehind { get; init; }
+    /// <summary>
+    /// The index in its items of the reply whose question waits on the user. It can be an earlier reply than the last,
+    /// when Claude went on by itself after asking, and it stays answerable while Claude works. Null: nothing to answer.
+    /// </summary>
+    public int? Asking { get; init; }
     /// <summary>It tried to archive itself: it waits for the user's Archive or Keep It Open (<c>session.archiveAnswer</c>).</summary>
     public bool AsksArchive { get; init; }
     /// <summary>Its work is done and it waits for the user to archive it or keep it open (<c>offersArchive</c>).</summary>
@@ -111,6 +116,7 @@ public sealed record SessionInfo(
         o.Str("lead"), o.Bool("needsYou"), o.Obj("link")?.Str("screen"), o.Obj("link")?.Text("id"))
     {
         QuestionLeftBehind = o.Bool("questionLeftBehind") == true,
+        Asking = o.Int("asking"),
         AsksArchive = o.Bool("asksArchive") == true,
         OffersArchive = o.Bool("offersArchive") == true,
         Ask = o.Bool("ask") == true,

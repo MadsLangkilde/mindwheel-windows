@@ -12,7 +12,7 @@ public sealed class WaitingPanelTests
     private const string Reply = "Which database?\n\n```choices\n- Postgres (Recommended)\n- SQLite\n```";
 
     private static string SessionGet(string id, string role) => $$"""
-        {"session":{"id":"{{id}}","title":"Overview","space":"build","role":"{{role}}","state":"idle","busy":false},"count":1,
+        {"session":{"id":"{{id}}","title":"Overview","space":"build","role":"{{role}}","state":"idle","busy":false,"asking":0},"count":1,
          "items":[{"role":"assistant","text":{{System.Text.Json.JsonSerializer.Serialize(Reply)}}}]}
         """;
 

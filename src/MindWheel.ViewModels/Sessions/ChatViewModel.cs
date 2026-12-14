@@ -61,7 +61,20 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
 
     /// <summary>The options of a reply that is history, the picked ones marked.</summary>
     public IReadOnlyList<string> PastOptions => Row.Options.Select(o => Row.Picks.Contains(o) ? "✓ " + o : "· " + o).ToList();
-    public bool HasPastOptions => Row.Options.Count > 0;
+    public bool HasPastOptions => Row.Options.Count > 0 && !HasChoices;
+
+    /// <summary>The question the session waits on, when this is its reply: its options as buttons under it.</summary>
+    public IReadOnlyList<ChoiceOptionViewModel> Choices { get; private set; } = [];
+    public bool IsMultiChoice { get; private set; }
+    public bool HasChoices => Choices.Count > 0;
+    public bool CanSendChoices => IsMultiChoice && Choices.Any(c => c.IsSelected);
+
+    public void Ask(IReadOnlyList<ChoiceOptionViewModel> choices, bool multi)
+    {
+        Choices = choices;
+        IsMultiChoice = multi;
+        foreach (var c in choices) c.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CanSendChoices));
+    }
 
     partial void OnIsExpandedChanged(bool value)
     {
@@ -373,18 +386,20 @@ public sealed partial class ChatViewModel : PageViewModel
     {
         var items = _log.Items;
         Replace(Items, items);
+        var question = TranscriptRows.OpenQuestion(items, Session);
+        IsMultiChoice = question?.Choices.Multi == true;
+        IsStrategyChoice = question?.Choices.IsStrategy == true;
+        Replace(Choices, question?.Choices.Options.Select(o => new ChoiceOptionViewModel(o)) ?? []);
+        foreach (var c in Choices) c.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CanSendChoices));
         var expanded = Rows.Where(r => r.IsExpanded).Select(r => r.Row.Index).ToHashSet();
-        Replace(Rows, TranscriptRows.Build(items, Services.Time.GetUtcNow()).Select(r => new ChatRowViewModel(r) { IsExpanded = expanded.Contains(r.Index) }));
+        var rows = TranscriptRows.Build(items, Services.Time.GetUtcNow()).Select(r => new ChatRowViewModel(r) { IsExpanded = expanded.Contains(r.Index) }).ToList();
+        if (question is not null && rows.FirstOrDefault(r => r.IsMessage && r.Row.Index == question.Index) is { } asking) asking.Ask(Choices.ToList(), IsMultiChoice);
+        Replace(Rows, rows);
         if (CanTakeBack && Rows.LastOrDefault(r => r.IsUser && r.IsMessage) is { } last)
         {
             last.ShowsTakeBack = true;
             last.WaitsForTurn = Session?.Queued > 0;
         }
-        var question = TranscriptRows.OpenQuestion(items, Session, State, Busy);
-        IsMultiChoice = question?.Multi == true;
-        IsStrategyChoice = question?.IsStrategy == true;
-        Replace(Choices, question?.Options.Select(o => new ChoiceOptionViewModel(o)) ?? []);
-        foreach (var c in Choices) c.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CanSendChoices));
         Replace(AskOptions, (Session?.Asks?.Options ?? []).Select(o => new ChoiceOptionViewModel(o)));
         Replace(Denials, IsBlocked ? _log.Denials : []);
         Replace(Suggestions, Session?.Incognito == true ? [] : _log.Suggestions);

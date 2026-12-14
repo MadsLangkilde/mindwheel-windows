@@ -55,6 +55,24 @@
                     <TextBlock Style="{StaticResource Body}" views:Linked.Pieces="{x:Bind Pieces}" IsTextSelectionEnabled="True" Visibility="{x:Bind ShowsFull, Mode=OneWay}" />
                     <HyperlinkButton Content="Fold" Visibility="{x:Bind views:SessionTemplates.Both(IsFromSomeoneElse, IsExpanded), Mode=OneWay}" Command="{x:Bind ToggleCommand}" Padding="0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:Ui.Lines(PastOptions)}" Visibility="{x:Bind HasPastOptions}" />
+                    <!-- The question the session waits on: its options are buttons on its reply, also when Claude wrote more after it. A click answers at once; several can be ticked in a multi question. -->
+                    <StackPanel Spacing="6" Visibility="{x:Bind HasChoices}">
+                        <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}">
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
+                                    <Button Tag="Pick" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                        <controls:WrapPanel Visibility="{x:Bind IsMultiChoice}">
+                            <Button Tag="SendChoices" Click="OnCommand" Content="Send" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind CanSendChoices, Mode=OneWay}" />
+                        </controls:WrapPanel>
+                    </StackPanel>
                     <!-- A capture block: pages Claude can't open. Each opens in MindWheel's own browser, where the user signs in and shares it. -->
                     <ItemsRepeater ItemsSource="{x:Bind Captures}" Visibility="{x:Bind HasCaptures}">
                         <ItemsRepeater.Layout>
@@ -161,7 +179,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox PlaceholderText="{x:Bind ReplyPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind Reply, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button Grid.Column="1" Content="Send" Command="{x:Bind SendCommand}" VerticalAlignment="Bottom" />
+                    <Button Grid.Column="1" Content="Send" Command="{x:Bind SendCommand}" IsEnabled="{x:Bind CanAnswer, Mode=OneWay}" VerticalAlignment="Bottom" />
                 </Grid>
                 <Button Content="Open Session" Command="{x:Bind OpenCommand}" />
             </StackPanel>
@@ -446,24 +464,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- The question it waits on: its options are buttons. A click answers at once; several can be ticked in a multi question. -->
-                        <StackPanel Spacing="6" Visibility="{x:Bind HasChoices, Mode=OneWay}">
-                            <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}">
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="sessions:ChoiceOptionViewModel">
-                                        <Button Tag="Pick" Click="OnCommand" Style="{x:Bind views:SessionTemplates.OptionStyle(Recommended)}">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <FontIcon Glyph="&#xE73E;" FontSize="12" Visibility="{x:Bind IsSelected, Mode=OneWay}" />
-                                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                            <controls:WrapPanel>
-                                <Button Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendChoicesCommand}" IsEnabled="{x:Bind CanSendChoices, Mode=OneWay}" Visibility="{x:Bind IsMultiChoice, Mode=OneWay}" />
-                            </controls:WrapPanel>
-                        </StackPanel>
                         <controls:WrapPanel Visibility="{x:Bind CanDismissQuestion, Mode=OneWay}">
                             <Button Command="{x:Bind DismissQuestionCommand}" ToolTipService.ToolTip="Dismiss this question: it no longer waits for you">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
