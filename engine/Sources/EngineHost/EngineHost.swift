@@ -5,7 +5,7 @@ import KBEngine
 import ucrt
 #endif
 
-/// The engine host: one `MindmillEngine` on a knowledge base, served on a loopback WebSocket to the desktop shell
+/// The engine host: one `MindWheelEngine` on a knowledge base, served on a loopback WebSocket to the desktop shell
 /// (and to the phones the shell forwards), with `engine.json` saying where. The contract is kb's docs/engine-host.md.
 @MainActor
 public final class EngineHost {
@@ -17,7 +17,7 @@ public final class EngineHost {
     public var firstConnectGrace: TimeInterval = 30
 
     public let options: HostOptions
-    public let engine: MindmillEngine
+    public let engine: MindWheelEngine
     public let shell: ShellServices
     public let phones: ForwardedPhoneTransport
     public let server: WebSocketServer
@@ -45,7 +45,7 @@ public final class EngineHost {
         let platform = Self.platform(options: options, transport: phones)
         let root = options.root()
         let open = Self.openInstance(root: root)
-        engine = MindmillEngine(rootPath: root.path, rootOverride: root.override, platform: platform,
+        engine = MindWheelEngine(rootPath: root.path, rootOverride: root.override, platform: platform,
                                 remoteFolder: AppPaths.file("remote"))
         engine.instance = open
         if let data = options.data, !data.isEmpty {
@@ -64,11 +64,11 @@ public final class EngineHost {
 
     /// The instance the knowledge base is (engine-host.md, Instances): its own data folder for sessions, factories,
     /// the crew, scans and testing, set before anything reads it. The remote identity and phones stay shared.
-    static func openInstance(root: (path: String, override: Bool)) -> MindmillInstance? {
+    static func openInstance(root: (path: String, override: Bool)) -> MindWheelInstance? {
         let list = InstanceList.load()
         let open = root.override ? list.instance(root: KBConfig.rootURL(for: root.path)) : list.open
         if !root.override, !list.isRecorded() { try? list.save() }
-        if let open, open.id != MindmillInstance.mainID {
+        if let open, open.id != MindWheelInstance.mainID {
             let folder = open.dataFolder(in: AppPaths.data)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             AppPaths.instanceFolder = folder

@@ -5,10 +5,10 @@ import WinSDK
 #endif
 
 #if os(Windows)
-/// Secrets in the Windows Credential Manager, as generic credentials with the target `Mindmill/<name>` (kb's
+/// Secrets in the Windows Credential Manager, as generic credentials with the target `MindWheel/<name>` (kb's
 /// docs/engine-host.md). They stay in the engine: never sent to the shell.
 public final class CredentialSecretStore: SecretStore, @unchecked Sendable {
-    public static let prefix = "Mindmill/"
+    public static let prefix = "MindWheel/"
 
     public init() {}
 
@@ -31,7 +31,7 @@ public final class CredentialSecretStore: SecretStore, @unchecked Sendable {
             return
         }
         var bytes = Array(value.utf8)
-        var user = Array("Mindmill".utf16) + [0]
+        var user = Array("MindWheel".utf16) + [0]
         target.withUnsafeMutableBufferPointer { t in
             user.withUnsafeMutableBufferPointer { u in
                 bytes.withUnsafeMutableBufferPointer { b in

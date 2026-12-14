@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
-using Mindmill.Client.Json;
-using Mindmill.Client.Protocol;
-using Mindmill.Client.Rpc;
-using Mindmill.Client.Transport;
+using MindWheel.Client.Json;
+using MindWheel.Client.Protocol;
+using MindWheel.Client.Rpc;
+using MindWheel.Client.Transport;
 
-namespace Mindmill.Tests.Shared;
+namespace MindWheel.Tests.Shared;
 
 /// <summary>
 /// An engine in memory: answers the shell's requests from scripted handlers, sends events, binary frames and its own

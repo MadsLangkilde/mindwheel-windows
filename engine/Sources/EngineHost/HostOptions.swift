@@ -14,7 +14,7 @@ public struct HostOptions {
     public var parent: Int32?
     /// The loopback port; 0 takes any free one (the shell reads it from engine.json).
     public var port: UInt16 = 0
-    /// The data folder instead of `%APPDATA%\Mindmill` (`MINDMILL_DATA`): tests and a second engine on a Mac.
+    /// The data folder instead of `%APPDATA%\MindWheel` (`MINDMILL_DATA`): tests and a second engine on a Mac.
     public var data: String?
     /// The plugin folder (`scripts/kb.py`, skills, hooks); default: Settings, then `plugin` next to the executable.
     public var plugin: String?
@@ -83,7 +83,7 @@ public struct HostOptions {
     /// The knowledge base to start on.
     public func root(environment: [String: String] = ProcessInfo.processInfo.environment) -> (path: String, override: Bool) {
         if let kb, !kb.isEmpty { return (kb, true) }
-        return MindmillEngine.startRoot(arguments: [], environment: environment)
+        return MindWheelEngine.startRoot(arguments: [], environment: environment)
     }
 
     /// The command line for starting the engine again on `root` (another instance); nil keeps the knowledge base.

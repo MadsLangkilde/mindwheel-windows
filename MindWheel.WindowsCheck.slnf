@@ -1,0 +1,10 @@
+{
+  "solution": {
+    "path": "MindWheel.slnx",
+    "projects": [
+      "src/MindWheel.Client/MindWheel.Client.csproj",
+      "src/MindWheel.ViewModels/MindWheel.ViewModels.csproj",
+      "src/MindWheel.Platform.Windows/MindWheel.Platform.Windows.csproj"
+    ]
+  }
+}

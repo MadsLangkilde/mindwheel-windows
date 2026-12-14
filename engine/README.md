@@ -1,6 +1,6 @@
 # mindmill-engine
 
-The Windows engine host: it runs the shared Mindmill engine (`MindmillEngine` in KBEngine, from the kb repository's
+The Windows engine host: it runs the shared MindWheel engine (`MindWheelEngine` in KBEngine, from the kb repository's
 `core` package at `../../claude_plugins/kb/core`) as its own process for the WinUI shell. The contract with the shell
 is kb's [`docs/engine-host.md`](../../claude_plugins/kb/docs/engine-host.md); the methods and events are kb's
 [`docs/remote-api.md`](../../claude_plugins/kb/docs/remote-api.md).
@@ -18,7 +18,7 @@ It builds and runs on macOS too, which is how it is tested.
 | `Sources/EngineHost/ForwardedPhones.swift` | Phones through the shell's TLS front (`/phone`): the engine's `CompanionTransport` |
 | `Sources/EngineHost/ActionEndpoint.swift` | The actions as an MCP server on loopback HTTP, for the brain's Claude Code sessions |
 | `Sources/EngineHost/WebSocket/` | A small WebSocket server and client: handshake (with its own SHA-1), framing (text, binary, ping/pong, close, fragments), BSD sockets on macOS/Linux and Winsock on Windows |
-| `Sources/EngineHost/Windows/` | `CredentialSecretStore` (Credential Manager, `CredWriteW`/`CredReadW`, target `Mindmill/<name>`), `DirectoryChangesWatcher` (`ReadDirectoryChangesW`); `FileSecretStore` for macOS/Linux runs |
+| `Sources/EngineHost/Windows/` | `CredentialSecretStore` (Credential Manager, `CredWriteW`/`CredReadW`, target `MindWheel/<name>`), `DirectoryChangesWatcher` (`ReadDirectoryChangesW`); `FileSecretStore` for macOS/Linux runs |
 | `Sources/mindmill-engine/main.swift` | The executable |
 | `Tests/EngineHostTests/` | WebSocket, engine.json, token, desktop client, platform services, forwarded phone pairing, MCP endpoint, idle exit |
 | `scripts/smoke.sh` | Starts the built engine on a temp knowledge base and probes it |
@@ -37,7 +37,7 @@ To test against a stub Claude Code, pass `--claude <path>` (or set `MINDMILL_CLA
 executable wherever it would run `claude` (sessions, the voice brain, one-off prompts, routines), so tests needn't fake
 `HOME` or PATH. `desktop.tools` then reports it as the `claude` found.
 
-Always pass `--data` (or set `MINDMILL_DATA`) on a Mac that runs Mindmill, so the engine's `engine.json`, phone
+Always pass `--data` (or set `MINDMILL_DATA`) on a Mac that runs MindWheel, so the engine's `engine.json`, phone
 devices and secrets stay out of `~/Library/Application Support/KB`. Never point `--kb` at `~/knowledgebase` for tests.
 
 To test the C# client against it: run `scripts/smoke.sh`, then point the client at the printed `engine.json` (or set
@@ -49,12 +49,12 @@ To test the C# client against it: run `scripts/smoke.sh`, then point the client 
 1. Install Visual Studio 2022 Build Tools with "Desktop development with C++" (MSVC, the Windows SDK).
 2. Install the Swift toolchain for Windows (6.0 or later: `winget install Swift.Toolchain`), from a
    "x64 Native Tools Command Prompt" (or arm64 on Windows on Arm).
-3. Check out `claude_plugins/kb` next to `mindmill-windows`, as on the Mac (the package refers to `../../claude_plugins/kb/core`).
+3. Check out `claude_plugins/kb` next to `mindwheel-windows`, as on the Mac (the package refers to `../../claude_plugins/kb/core`).
 4. `swift build -c release --product mindmill-engine`, then copy `.build\release\mindmill-engine.exe` and the Swift
    runtime DLLs it needs (`swiftCore.dll`, `Foundation.dll`, `FoundationEssentials.dll`, `FoundationInternationalization.dll`,
    `_FoundationICU.dll`, `swiftDispatch.dll`, `dispatch.dll`, `BlocksRuntime.dll`, `swift_Concurrency.dll`,
    `swiftObservation.dll`, `swiftWinSDK.dll`, `swiftCRT.dll`, `swift_StringProcessing.dll`, `swiftSynchronization.dll`)
-   next to the shell's `Mindmill.exe`, with the kb plugin in a `plugin\` folder beside it.
+   next to the shell's `MindWheel.exe`, with the kb plugin in a `plugin\` folder beside it.
 5. Claude Code on Windows needs Git for Windows; `kb` needs Python 3 (`py -3`).
 
 ## What was verified here (macOS)
@@ -81,7 +81,7 @@ Every `#if os(Windows)` branch is unverified:
 - `ProcessAlive` (`OpenProcess`/`WaitForSingleObject`), `_putenv_s`, `ucrt`/`exit`.
 - KBCore/KBEngine on corelibs Foundation: `Process` with pipes for `claude`, `URLSessionWebSocketTask` for the
   realtime relay, `UserDefaults` (preferences live wherever corelibs keeps them), `withObservationTracking`.
-- Paths: Windows paths through `KBConfig.expandTilde`, `AppPaths` (`%APPDATA%\Mindmill`).
+- Paths: Windows paths through `KBConfig.expandTilde`, `AppPaths` (`%APPDATA%\MindWheel`).
 - Build: Claude Code sessions started with `KB_CREW_DIR`/`KB_SESSION_ID` so `kb crew` (Python) finds the crew folder;
   test commands, dev servers and `./gradlew` through Git Bash; the crew tick as a main-actor `Task` loop under
   `dispatchMain`. No iPhone builds (no `TestPlatform` adapter): they report why, with the compatibility check.

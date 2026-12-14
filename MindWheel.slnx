@@ -1,0 +1,22 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="ARM64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/MindWheel.Client/MindWheel.Client.csproj" />
+    <Project Path="src/MindWheel.ViewModels/MindWheel.ViewModels.csproj" />
+    <Project Path="src/MindWheel.Platform.Windows/MindWheel.Platform.Windows.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+    </Project>
+    <Project Path="src/MindWheel.App/MindWheel.App.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MindWheel.Client.Tests/MindWheel.Client.Tests.csproj" />
+    <Project Path="tests/MindWheel.ViewModels.Tests/MindWheel.ViewModels.Tests.csproj" />
+    <Project Path="tests/MindWheel.Integration.Tests/MindWheel.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

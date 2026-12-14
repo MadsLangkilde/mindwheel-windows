@@ -36,7 +36,7 @@ public final class ShellServices: @preconcurrency SpeechServices, @preconcurrenc
 
     /// Asks the shell; `unavailable` when none is connected.
     public func call(_ method: String, _ params: JSONValue = [:], timeout: TimeInterval = 30) async throws -> JSONValue {
-        guard let shell else { throw RemoteError.unavailable("Mindmill's window isn't open, so \(method) can't be done now.") }
+        guard let shell else { throw RemoteError.unavailable("MindWheel's window isn't open, so \(method) can't be done now.") }
         return try await remote.request(shell, method, params, timeout: timeout)
     }
 
@@ -77,7 +77,7 @@ public final class ShellServices: @preconcurrency SpeechServices, @preconcurrenc
 
     /// The shell left: whatever it was doing for the engine ends.
     public func shellDisconnected() {
-        speechEvents?(.error("Mindmill's window closed."))
+        speechEvents?(.error("MindWheel's window closed."))
         speechEvents = nil
         let waiting = speaking
         speaking = [:]
@@ -88,7 +88,7 @@ public final class ShellServices: @preconcurrency SpeechServices, @preconcurrenc
 
     public func startListening(language: String, conversation: Bool, echoCancellation: Bool,
                                events: @escaping (SpeechEvent) -> Void) throws {
-        guard isConnected else { throw RemoteError.unavailable("Open Mindmill to talk to it on this PC.") }
+        guard isConnected else { throw RemoteError.unavailable("Open MindWheel to talk to it on this PC.") }
         speechEvents = events
         fire("platform.speech.start", ["language": .string(language), "mode": .string(conversation ? "conversation" : "dictation"),
                                        "aec": .bool(echoCancellation)])
@@ -128,7 +128,7 @@ public final class ShellServices: @preconcurrency SpeechServices, @preconcurrenc
 
     /// Brings the shell to the front on a screen: the `desktop.show` event.
     public func show(screen: String, id: String?) throws {
-        guard isConnected else { throw ActionError("Open Mindmill on this PC first.") }
+        guard isConnected else { throw ActionError("Open MindWheel on this PC first.") }
         remote.broadcastDesktop("desktop.show", ["screen": .string(screen), "id": id.map(JSONValue.string) ?? .null])
     }
 

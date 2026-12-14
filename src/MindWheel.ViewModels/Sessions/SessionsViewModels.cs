@@ -1,0 +1,306 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MindWheel.Client.Json;
+using MindWheel.Client.Protocol;
+using MindWheel.Client.Structure;
+using MindWheel.ViewModels.Infrastructure;
+
+namespace MindWheel.ViewModels.Sessions;
+
+/// <summary>
+/// A clean session row: title, a line of state, chips (incognito, a limit, where its code is), and a running
+/// shimmer while it works. No actions on the row.
+/// </summary>
+public sealed record SessionRowItem(SessionInfo Session, int Indent, string Subtitle)
+{
+    public string Title => Session.Title;
+    public bool NeedsYou => Session.NeedsYou;
+    /// <summary>Done and waiting to be archived or kept: marked "Needs you" on its row.</summary>
+    public bool OffersArchive => Session.OffersArchive && !Session.NeedsYou;
+    public bool Busy => Session.Busy || Session.State == "working";
+    /// <summary>The running shimmer: a green wave across the row while it works.</summary>
+    public bool IsWorking => Busy;
+    public bool Incognito => Session.Incognito;
+    public string? WaitsFor => Session.NeedsYou ? Session.WaitsFor : null;
+    public string? LimitText => Session.LimitStopped ? "Limit · carries on " + (Session.ResumesAt is { } r ? UsageState.When(r, DateTimeOffset.Now) : "later") : null;
+    public string? LandingTitle => Session.Landing?.Title is { Length: > 0 } t ? t : null;
+    public string? LandingDetail => Session.Landing?.Detail;
+    public string? FactoryText => Session.Factory is { } f ? $"Factory “{f.Name}”" + (f.WorkItem is { } w ? $" · #{w}" : "") : null;
+    public bool Archived => Session.Archived;
+}
+
+public sealed record SessionGroupItem(string Id, string Title, IReadOnlyList<SessionRowItem> Rows, bool Folded)
+{
+    public string Header => Folded ? $"{Title} · {Rows.Count}" : Title;
+    public int NeedsYou => Rows.Count(r => r.NeedsYou);
+}
+
+/// <summary>
+/// A list of sessions with the chosen one's chat beside it (or instead of it, when narrow). Rows stay clean: what
+/// can be done to a session is in its chat's header.
+/// </summary>
+public abstract partial class SessionListViewModel : PageViewModel
+{
+    protected SessionListViewModel(AppServices services, string title) : base(services, title)
+    {
+        ReloadOn("index.changed");
+        On("session.changed", e =>
+        {
+            if (Groups.SelectMany(g => g.Rows).All(r => r.Session.Id != e.Data.Text("id"))) _ = LoadAsync();
+        });
+    }
+
+    public ObservableCollection<SessionGroupItem> Groups { get; } = [];
+
+    [ObservableProperty] private ChatViewModel? _chat;
+    [ObservableProperty] private string? _selectedLink;
+
+    public override bool IsEmpty => HasLoaded && Groups.Count == 0;
+
+    /// <summary>Where the list is kept between visits (<see cref="AppServices.Memory"/>): which list, in which scope.</summary>
+    protected abstract string MemoryKey { get; }
+
+    /// <summary>The rows it showed last time, at once; the load that follows replaces them.</summary>
+    protected void Recall()
+    {
+        if (Services.Memory.Get<IReadOnlyList<SessionGroupItem>>(MemoryKey) is not { } last) return;
+        Replace(Groups, last);
+        ShowRemembered();
+    }
+
+    protected void ShowGroups(IReadOnlyList<SessionGroupItem> groups)
+    {
+        Replace(Groups, groups);
+        Services.Memory.Set(MemoryKey, groups);
+    }
+
+    public void Open(SessionInfo s)
+    {
+        if (s.IsLink)
+        {
+            SelectedLink = s.LinkScreen;
+            switch (s.LinkScreen)
+            {
+                case "meeting": Services.Navigator.OpenMeeting(s.LinkId); break;
+                case "goals": Services.Navigator.OpenSection("goals"); break;
+                default: Services.Navigator.OpenSection("assistant"); break;
+            }
+            return;
+        }
+        if (s.Archived)
+        {
+            _ = RestoreAndOpenAsync(s);
+            return;
+        }
+        Show(s);
+    }
+
+    private void Show(SessionInfo s)
+    {
+        SelectedId = s.Id;
+        Panes.Picked(s);
+    }
+
+    /// <summary>An archived row asks before it brings the session back, then opens it.</summary>
+    private async Task RestoreAndOpenAsync(SessionInfo s)
+    {
+        if (!await Services.Dialogs.ConfirmAsync($"Bring “{s.Title}” back?", "Bring Back")) return;
+        try
+        {
+            var r = await SessionRestore.RestoreAsync(Api, s.Id, s.Title);
+            Services.Notices.Show(r.Message, r.Gone ? NoticeKind.Problem : NoticeKind.Success);
+            await LoadAsync();
+            if (!r.Gone) Show(r.Session ?? s with { Archived = false });
+        }
+        catch (Exception e)
+        {
+            Services.Notices.Problem(e);
+        }
+    }
+
+    /// <summary>The row clicked last: it highlights at once, the chat follows a moment later (click first).</summary>
+    [ObservableProperty] private string? _selectedId;
+
+    [RelayCommand] private void OpenRow(SessionRowItem row)
+    {
+        SelectedId = row.Session.Id;
+        Services.Ui.Post(() => Open(row.Session));
+    }
+
+    /// <summary>Opens the row beside the one on show, or below it (panes).</summary>
+    [RelayCommand] private void OpenBeside(SessionRowItem row) => Panes.Open(row.Session, PaneEdge.Trailing);
+    [RelayCommand] private void OpenBelow(SessionRowItem row) => Panes.Open(row.Session, PaneEdge.Bottom);
+
+    /// <summary>Sessions shown side by side and one below the other; the chosen one is the active pane.</summary>
+    public SessionPanesViewModel Panes => _panes ??= new SessionPanesViewModel(Services, (chat, id) =>
+    {
+        Chat = chat;
+        if (id is not null) SelectedId = id;
+    }, titleOf: id => Groups.SelectMany(g => g.Rows).FirstOrDefault(r => r.Session.Id == id)?.Title);
+    private SessionPanesViewModel? _panes;
+
+    protected static string Subtitle(SessionInfo s, DateTimeOffset now)
+    {
+        var parts = new List<string>();
+        var state = s.QuestionLeftBehind && s.State == "waiting" ? "" : SessionGroups.StateTitle(s.State);
+        if (state.Length > 0) parts.Add(state);
+        if (SessionGroups.OriginTitle(s.Origin) is { } o) parts.Add(o);
+        if (s.UpdatedAt is { } at) parts.Add(Ago(now - at));
+        return string.Join(" · ", parts);
+    }
+
+    public static string Ago(TimeSpan t) => t.TotalMinutes < 1 ? "just now"
+        : t.TotalHours < 1 ? $"{(int)t.TotalMinutes} min ago"
+        : t.TotalDays < 1 ? $"{(int)t.TotalHours} h ago"
+        : $"{(int)t.TotalDays} d ago";
+
+    public override void Dispose()
+    {
+        if (_panes is null) Chat?.Dispose();
+        else _panes.Dispose();
+        base.Dispose();
+    }
+}
+
+/// <summary>Plan → Sessions: every Plan conversation by kind, then folded Older and Archived.</summary>
+public sealed partial class PlanSessionsViewModel : SessionListViewModel
+{
+    public PlanSessionsViewModel(AppServices services) : base(services, "Sessions") => Recall();
+
+    protected override string MemoryKey => "sessions.plan|" + Scope;
+
+    [ObservableProperty] private string _newMessage = "";
+    /// <summary>Start it incognito: never saved, nothing from it goes into the knowledge base.</summary>
+    [ObservableProperty] private bool _incognito;
+
+    public string IncognitoCaption => Incognito
+        ? "Not saved, nothing from it goes into the knowledge base, and it's gone when you close MindWheel."
+        : "Saved with the first message.";
+
+    partial void OnIncognitoChanged(bool value) => OnPropertyChanged(nameof(IncognitoCaption));
+
+    public override string EmptyText => "No Plan sessions yet. Ask something below to start one.";
+
+    protected override async Task LoadCoreAsync()
+    {
+        var all = await Api.SessionsAsync(Scope, archived: true);
+        var now = Services.Time.GetUtcNow();
+        var g = SessionGroups.Plan(all, now);
+        var groups = g.Groups.Select(x => new SessionGroupItem(x.Id, x.Title, x.Rows.Select(r => new SessionRowItem(r.Session, r.Indent, Subtitle(r.Session, now))).ToList(), false)).ToList();
+        if (g.Older.Count > 0) groups.Add(new SessionGroupItem("older", "Older", g.Older.Select(s => new SessionRowItem(s, 0, Subtitle(s, now))).ToList(), true));
+        if (g.Archived.Count > 0) groups.Add(new SessionGroupItem("archived", "Archived", g.Archived.Select(s => new SessionRowItem(s, 0, Subtitle(s, now))).ToList(), true));
+        ShowGroups(groups);
+    }
+
+    [RelayCommand]
+    private async Task StartAsync()
+    {
+        var text = NewMessage.Trim();
+        if (text.Length == 0) return;
+        if (Services.Usage.Limited)
+        {
+            Services.Notices.Show(Services.Usage.ComposerLine(false), NoticeKind.Problem);
+            return;
+        }
+        await Try(async () =>
+        {
+            var id = await Api.SessionNewAsync(new MindWheel.Client.Api.NewSession("plan", null, Scope, text) { Incognito = Incognito });
+            NewMessage = "";
+            var incognito = Incognito;
+            Incognito = false;
+            await LoadAsync();
+            Open(new SessionInfo(id, text.Length > 40 ? text[..40] + "…" : text, "plan", "solo", "working", true, 0, 1, Scope) { Keeping = incognito ? "incognito" : null });
+        });
+    }
+}
+
+/// <summary>Build → one scope's sessions (<c>scope:&lt;id&gt;</c>), leads with their helpers under them; or the archived ones.</summary>
+public sealed partial class BuildSessionsViewModel : SessionListViewModel
+{
+    private readonly string? _scopeId;
+    private readonly bool _archived;
+    private readonly bool _questions;
+
+    public BuildSessionsViewModel(AppServices services, string title, string? scopeId, bool archived = false, bool questions = false) : base(services, title)
+    {
+        _scopeId = scopeId;
+        _archived = archived;
+        _questions = questions;
+        Recall();
+    }
+
+    protected override string MemoryKey => $"sessions.build|{_scopeId}|{_archived}|{_questions}";
+
+    /// <summary>New Tasks beside starting a session: engines with <c>quickWork</c>.</summary>
+    public bool CanCreateTasks => CanStart && Services.Has(Build.NewTasksViewModel.Feature);
+    [RelayCommand] private void NewTasks() => Services.Navigator.OpenNewTasks();
+
+    [ObservableProperty] private string _brief = "";
+    [ObservableProperty] private bool _asLead;
+    [ObservableProperty] private int _helpers = 2;
+    [ObservableProperty] private string _strategy = "";
+
+    public bool CanStart => !_archived && !_questions;
+
+    /// <summary><see cref="Helpers"/> for a number box.</summary>
+    public double HelpersValue
+    {
+        get => Helpers;
+        set => Helpers = Math.Clamp((int)Math.Round(value), 1, 8);
+    }
+
+    partial void OnHelpersChanged(int value) => OnPropertyChanged(nameof(HelpersValue));
+    public override string EmptyText => _archived ? "Nothing archived." : _questions ? "No questions. Ask MindWheel starts one." : "No Build sessions here. Describe the work below to start one.";
+
+    protected override async Task LoadCoreAsync()
+    {
+        var all = await Api.SessionsAsync(null, archived: _archived);
+        var now = Services.Time.GetUtcNow();
+        IReadOnlyList<SessionRow> rows = _archived
+            ? all.Where(s => s.Space == "build" && s.Archived).OrderByDescending(s => s.Updated).Select(s => new SessionRow(s)).ToList()
+            : _questions ? SessionGroups.BuildQuestions(all).Select(s => new SessionRow(s)).ToList()
+            : SessionGroups.BuildRows(all, _scopeId ?? "");
+        ShowGroups(rows.Count == 0 ? [] : [new SessionGroupItem(_scopeId ?? "-", Title, rows.Select(r => new SessionRowItem(r.Session, r.Indent, Subtitle(r.Session, now))).ToList(), false)]);
+    }
+
+    [RelayCommand]
+    private async Task StartAsync()
+    {
+        var text = Brief.Trim();
+        if (text.Length == 0) return;
+        var scope = string.IsNullOrEmpty(_scopeId) ? null : _scopeId;
+        var outcome = AsLead
+            ? await RunActionAsync("session.lead", Wire.Of(("brief", text), ("helpers", Helpers), ("strategy", Strategy.Length > 0 ? Strategy : null), ("scope", scope)))
+            : await RunActionAsync("session.start", Wire.Of(("space", "build"), ("message", text), ("strategy", Strategy.Length > 0 ? Strategy : null), ("scope", scope)));
+        if (outcome?.Ok == true)
+        {
+            Brief = "";
+            if (outcome.Data.Text("id") is { } id) Open(new SessionInfo(id, text, "build", AsLead ? "lead" : "solo", "working", true, 0, 1, scope));
+        }
+    }
+}
+
+/// <summary>The assistant: a Plan session that can do anything MindWheel can (<c>assistant.open</c>).</summary>
+public sealed partial class AssistantViewModel(AppServices services) : PageViewModel(services, "Assistant")
+{
+    [ObservableProperty] private ChatViewModel? _chat;
+
+    protected override async Task LoadCoreAsync() => await OpenAsync(false);
+
+    [RelayCommand] private Task NewConversationAsync() => OpenAsync(true);
+
+    private async Task OpenAsync(bool fresh)
+    {
+        var (session, _) = await Api.AssistantAsync(Scope, fresh);
+        Chat?.Dispose();
+        Chat = new ChatViewModel(Services, session.Id, session.Title, "plan");
+        await Chat.LoadAsync();
+    }
+
+    public override void Dispose()
+    {
+        Chat?.Dispose();
+        base.Dispose();
+    }
+}

@@ -1,4 +1,4 @@
-# Mindmill for Windows: findings and proposed plan
+# MindWheel for Windows: findings and proposed plan
 
 Status: **proposal, waiting for approval.** No code has been written. Source surveyed: `~/projects/claude_plugins/kb`
 (the `kb` plugin, the macOS app in `macos/`, the Android companion in `android/`) as of 2026-11-23.
@@ -53,7 +53,7 @@ are already platform-neutral.
 | File watching | FSEvents (`FileWatcher`) | `ReadDirectoryChangesW` |
 | Crypto | CryptoKit (3 KBCore files) | swift-crypto or .NET crypto |
 | Finding `claude`, `python3` | `zsh -ilc`, `/usr/bin/python3`, `~/.local/bin` | PATH plus `where.exe`, `py -3`, `%LOCALAPPDATA%` installs; Claude Code on Windows needs Git for Windows |
-| App data paths | `~/Library/Application Support/KB` | `%APPDATA%\Mindmill` |
+| App data paths | `~/Library/Application Support/KB` | `%APPDATA%\MindWheel` |
 | Background, start at login | Login item, menu-bar | Startup task, notification-area icon |
 | Pings | In-app notice bar, phone push via companion; no OS notifications today | Same, plus optional toast |
 | Test adapters | Xcode, `simctl`, `devicectl`, TestFlight upload | iOS build/install/TestFlight shown as unavailable; Android, web, backend, embedded and Windows desktop work |

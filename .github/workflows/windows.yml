@@ -23,26 +23,26 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        run: dotnet restore Mindmill.slnx -p:Platform=${{ matrix.platform }}
+        run: dotnet restore MindWheel.slnx -p:Platform=${{ matrix.platform }}
 
       - name: Build everything
-        run: dotnet build Mindmill.slnx -c Release --no-restore -p:Platform=${{ matrix.platform }}
+        run: dotnet build MindWheel.slnx -c Release --no-restore -p:Platform=${{ matrix.platform }}
 
       - name: Test (portable layers)
         if: matrix.platform == 'x64'
-        run: dotnet test Mindmill.Portable.slnf -c Release --logger "trx;LogFileName=results.trx"
+        run: dotnet test MindWheel.Portable.slnf -c Release --logger "trx;LogFileName=results.trx"
 
       - name: Publish the app (unpackaged, self-contained)
         if: matrix.platform == 'x64'
         run: >
-          dotnet publish src/Mindmill.App/Mindmill.App.csproj -c Release -p:Platform=x64 -r win-x64
-          --self-contained true -o artifacts/Mindmill-win-x64
+          dotnet publish src/MindWheel.App/MindWheel.App.csproj -c Release -p:Platform=x64 -r win-x64
+          --self-contained true -o artifacts/MindWheel-win-x64
 
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'x64'
         with:
-          name: Mindmill-win-x64
-          path: artifacts/Mindmill-win-x64
+          name: MindWheel-win-x64
+          path: artifacts/MindWheel-win-x64
 
       - uses: actions/upload-artifact@v4
         if: always() && matrix.platform == 'x64'

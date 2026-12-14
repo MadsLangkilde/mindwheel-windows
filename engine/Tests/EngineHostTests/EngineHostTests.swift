@@ -272,7 +272,7 @@ struct EngineHostTests {
             #expect(invite.fingerprint == fingerprint)
             #expect(invite.hosts == ["192.168.1.5", "100.101.2.3"])
 
-            let auth = ["Authorization": "Bearer \(host.token)", "X-Mindmill-Peer": "192.168.1.20:50123"]
+            let auth = ["Authorization": "Bearer \(host.token)", "X-MindWheel-Peer": "192.168.1.20:50123"]
             let phone = try TestClient(port: host.port, path: "/phone", headers: auth)
             let paired = try await phone.result("pair", ["code": .string(code.code), "name": "Pixel 9", "platform": "android"])
             let deviceToken = try #require(paired["token"]?.string)

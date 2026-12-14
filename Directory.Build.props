@@ -11,7 +11,7 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
   <!--
-    Off Windows, the Windows projects can still be compiled as a check (dotnet build Mindmill.WindowsCheck.slnf):
+    Off Windows, the Windows projects can still be compiled as a check (dotnet build MindWheel.WindowsCheck.slnf):
     the C# compiles against the real WinRT projections; the Windows-only packaging tools (makepri, mt) are skipped.
   -->
   <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">

@@ -82,7 +82,7 @@ final class ForwardedListener: CompanionListening {
     func askShell() {
         guard !cancelled else { return }
         guard let shell, shell.isConnected else {
-            onState?(.waiting("Phones connect through Mindmill's window; open it on this PC."))
+            onState?(.waiting("Phones connect through MindWheel's window; open it on this PC."))
             return
         }
         Task { [weak self] in
@@ -101,7 +101,7 @@ final class ForwardedListener: CompanionListening {
     func lostShell() {
         guard isListening else { return }
         isListening = false
-        onState?(.waiting("Phones connect through Mindmill's window; open it on this PC."))
+        onState?(.waiting("Phones connect through MindWheel's window; open it on this PC."))
     }
 
     func cancel() {
