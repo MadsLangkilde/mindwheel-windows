@@ -34,8 +34,8 @@ public final class EngineHost {
     public private(set) var desktopsSeen = 0
 
     public init(options: HostOptions) {
-        if let data = options.data, !data.isEmpty { Self.setEnvironment("MINDMILL_DATA", data) }
-        if let claude = options.claude, !claude.isEmpty { Self.setEnvironment("MINDMILL_CLAUDE", claude) }
+        if let data = options.data, !data.isEmpty { Self.setEnvironment("MINDWHEEL_DATA", data) }
+        if let claude = options.claude, !claude.isEmpty { Self.setEnvironment("MINDWHEEL_CLAUDE", claude) }
         Self.installPlatformWatcher()
         self.options = options
         token = EngineFile.newToken()
@@ -161,7 +161,7 @@ public final class EngineHost {
     /// Tests replace it; it starts this executable again.
     public var startSuccessor: ([String]) -> Void = { arguments in
         let p = Process()
-        p.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments.first ?? "mindmill-engine")
+        p.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments.first ?? "mindwheel-engine")
         p.arguments = arguments
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice

@@ -55,7 +55,7 @@ public sealed partial class SetupTemplates : ResourceDictionary
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
         var png = new PngByteQRCode(data).GetGraphic(8);
-        var path = Path.Combine(Path.GetTempPath(), "mindmill-pairing.png");
+        var path = Path.Combine(Path.GetTempPath(), "mindwheel-pairing.png");
         File.WriteAllBytes(path, png);
         return new BitmapImage(new Uri(path)) { CreateOptions = BitmapCreateOptions.IgnoreImageCache };
     }

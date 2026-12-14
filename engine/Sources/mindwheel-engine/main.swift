@@ -18,10 +18,10 @@ MainActor.assumeIsolated {
     do {
         try host.start()
     } catch {
-        FileHandle.standardError.write(Data("mindmill-engine: \(error)\n".utf8))
+        FileHandle.standardError.write(Data("mindwheel-engine: \(error)\n".utf8))
         exit(1)
     }
-    print("mindmill-engine listening on 127.0.0.1:\(host.port), kb \(host.engine.rootPath), engine.json \(host.fileURL.path)")
+    print("mindwheel-engine listening on 127.0.0.1:\(host.port), kb \(host.engine.rootPath), engine.json \(host.fileURL.path)")
     fflush(stdout)
     Hold.host = host
 }

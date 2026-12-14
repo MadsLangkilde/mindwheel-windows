@@ -162,14 +162,14 @@ public sealed class ParityTests
     {
         var w = new TestWorld();
         w.Rpc.On("session.get", Session("idle"));
-        w.Rpc.On("skills.list", Wire.ParseObject("""{"skills":[{"name":"idea","command":"/mindmill:idea","description":"Note an idea","source":"plugin"},{"name":"review","command":"/review","description":"Review a PR","source":"user"}]}""")!);
+        w.Rpc.On("skills.list", Wire.ParseObject("""{"skills":[{"name":"idea","command":"/mindwheel:idea","description":"Note an idea","source":"plugin"},{"name":"review","command":"/review","description":"Review a PR","source":"user"}]}""")!);
         var vm = new ChatViewModel(w.Services, "s1");
         await vm.LoadAsync();
         vm.Draft = "/ide";
         await Task.Delay(20);
-        Assert.Equal(["/mindmill:idea"], vm.SkillMatches.Select(s => s.Command));
+        Assert.Equal(["/mindwheel:idea"], vm.SkillMatches.Select(s => s.Command));
         vm.PickSkillCommand.Execute(vm.SkillMatches[0]);
-        Assert.Equal("/mindmill:idea ", vm.Draft);
+        Assert.Equal("/mindwheel:idea ", vm.Draft);
         Assert.False(vm.ShowsSkills);
     }
 

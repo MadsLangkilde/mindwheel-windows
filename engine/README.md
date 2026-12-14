@@ -1,4 +1,4 @@
-# mindmill-engine
+# mindwheel-engine
 
 The Windows engine host: it runs the shared MindWheel engine (`MindWheelEngine` in KBEngine, from the kb repository's
 `core` package at `../../claude_plugins/kb/core`) as its own process for the WinUI shell. The contract with the shell
@@ -19,7 +19,7 @@ It builds and runs on macOS too, which is how it is tested.
 | `Sources/EngineHost/ActionEndpoint.swift` | The actions as an MCP server on loopback HTTP, for the brain's Claude Code sessions |
 | `Sources/EngineHost/WebSocket/` | A small WebSocket server and client: handshake (with its own SHA-1), framing (text, binary, ping/pong, close, fragments), BSD sockets on macOS/Linux and Winsock on Windows |
 | `Sources/EngineHost/Windows/` | `CredentialSecretStore` (Credential Manager, `CredWriteW`/`CredReadW`, target `MindWheel/<name>`), `DirectoryChangesWatcher` (`ReadDirectoryChangesW`); `FileSecretStore` for macOS/Linux runs |
-| `Sources/mindmill-engine/main.swift` | The executable |
+| `Sources/mindwheel-engine/main.swift` | The executable |
 | `Tests/EngineHostTests/` | WebSocket, engine.json, token, desktop client, platform services, forwarded phone pairing, MCP endpoint, idle exit |
 | `scripts/smoke.sh` | Starts the built engine on a temp knowledge base and probes it |
 
@@ -28,20 +28,20 @@ It builds and runs on macOS too, which is how it is tested.
 ```sh
 swift build                        # needs ../../claude_plugins/kb/core next to this repository
 swift test                         # 24 tests
-.build/debug/mindmill-engine --kb /path/to/a/test/kb --data /tmp/mindmill-data --stay
+.build/debug/mindwheel-engine --kb /path/to/a/test/kb --data /tmp/mindwheel-data --stay
 scripts/smoke.sh                   # temp KB + data folder, probe, then keeps running for a client (Ctrl-C stops)
 scripts/smoke.sh --once            # the same, stopping after the probe
 ```
 
-To test against a stub Claude Code, pass `--claude <path>` (or set `MINDMILL_CLAUDE`): the engine runs that
+To test against a stub Claude Code, pass `--claude <path>` (or set `MINDWHEEL_CLAUDE`): the engine runs that
 executable wherever it would run `claude` (sessions, the voice brain, one-off prompts, routines), so tests needn't fake
 `HOME` or PATH. `desktop.tools` then reports it as the `claude` found.
 
-Always pass `--data` (or set `MINDMILL_DATA`) on a Mac that runs MindWheel, so the engine's `engine.json`, phone
+Always pass `--data` (or set `MINDWHEEL_DATA`) on a Mac that runs MindWheel, so the engine's `engine.json`, phone
 devices and secrets stay out of `~/Library/Application Support/KB`. Never point `--kb` at `~/knowledgebase` for tests.
 
 To test the C# client against it: run `scripts/smoke.sh`, then point the client at the printed `engine.json` (or set
-`MINDMILL_DATA` to its folder). The probe it runs is hello (desktop) → `app.structure` → `entries.list` → `sessions.list` → `factory.config.get` →
+`MINDWHEEL_DATA` to its folder). The probe it runs is hello (desktop) → `app.structure` → `entries.list` → `sessions.list` → `factory.config.get` →
 `desktop.state`.
 
 ## Build on Windows
@@ -50,7 +50,7 @@ To test the C# client against it: run `scripts/smoke.sh`, then point the client 
 2. Install the Swift toolchain for Windows (6.0 or later: `winget install Swift.Toolchain`), from a
    "x64 Native Tools Command Prompt" (or arm64 on Windows on Arm).
 3. Check out `claude_plugins/kb` next to `mindwheel-windows`, as on the Mac (the package refers to `../../claude_plugins/kb/core`).
-4. `swift build -c release --product mindmill-engine`, then copy `.build\release\mindmill-engine.exe` and the Swift
+4. `swift build -c release --product mindwheel-engine`, then copy `.build\release\mindwheel-engine.exe` and the Swift
    runtime DLLs it needs (`swiftCore.dll`, `Foundation.dll`, `FoundationEssentials.dll`, `FoundationInternationalization.dll`,
    `_FoundationICU.dll`, `swiftDispatch.dll`, `dispatch.dll`, `BlocksRuntime.dll`, `swift_Concurrency.dll`,
    `swiftObservation.dll`, `swiftWinSDK.dll`, `swiftCRT.dll`, `swift_StringProcessing.dll`, `swiftSynchronization.dll`)

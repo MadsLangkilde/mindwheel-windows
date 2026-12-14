@@ -53,7 +53,7 @@ public sealed class EphemeralCertificateSource : ICertificateSource
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var made = PhoneCertificates.CreateSelfSigned(key);
         // A round trip through PKCS#12 gives a key SslStream can use on every platform.
-        _cert = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12, "mindmill"), "mindmill");
+        _cert = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12, "mindwheel"), "mindwheel");
         return _cert;
     }
 }

@@ -249,8 +249,8 @@ public class RealEngineParityTests
     {
         await using var f = await StartAsync();
         var skills = await Api(f).SkillsAsync(null, "demo");
-        Assert.Contains(skills, s => s.Command.StartsWith("/mindmill:", StringComparison.Ordinal));
-        Assert.NotEmpty(SkillInfo.Matches(skills, "mindmill"));
+        Assert.Contains(skills, s => s.Command.StartsWith("/mindwheel:", StringComparison.Ordinal));
+        Assert.NotEmpty(SkillInfo.Matches(skills, "mindwheel"));
     }
 
     private sealed class Navigation : INavigator

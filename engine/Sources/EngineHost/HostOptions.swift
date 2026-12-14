@@ -4,7 +4,7 @@ import KBEngine
 
 /// The engine host's command line.
 ///
-///     mindmill-engine [--kb <knowledge base>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>]
+///     mindwheel-engine [--kb <knowledge base>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>]
 ///                     [--claude <path>] [--stay] [--phones]
 public struct HostOptions {
     /// The knowledge base; default: `KB_ROOT`, else kb's config (`~/.config/kb/config.json`), as the Mac app does.
@@ -14,11 +14,11 @@ public struct HostOptions {
     public var parent: Int32?
     /// The loopback port; 0 takes any free one (the shell reads it from engine.json).
     public var port: UInt16 = 0
-    /// The data folder instead of `%APPDATA%\MindWheel` (`MINDMILL_DATA`): tests and a second engine on a Mac.
+    /// The data folder instead of `%APPDATA%\MindWheel` (`MINDWHEEL_DATA`): tests and a second engine on a Mac.
     public var data: String?
     /// The plugin folder (`scripts/kb.py`, skills, hooks); default: Settings, then `plugin` next to the executable.
     public var plugin: String?
-    /// The `claude` to run instead of the one found on PATH (`MINDMILL_CLAUDE`): tests point it at a stub.
+    /// The `claude` to run instead of the one found on PATH (`MINDWHEEL_CLAUDE`): tests point it at a stub.
     public var claude: String?
     /// Never exit for being idle (development, the smoke script).
     public var stay = false
@@ -45,7 +45,7 @@ public struct HostOptions {
         }
     }
 
-    public static let usage = "Usage: mindmill-engine [--kb <folder>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>] [--claude <path>] [--stay] [--phones]"
+    public static let usage = "Usage: mindwheel-engine [--kb <folder>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>] [--claude <path>] [--stay] [--phones]"
 
     public static func parse(_ args: [String]) throws -> HostOptions {
         var o = HostOptions()

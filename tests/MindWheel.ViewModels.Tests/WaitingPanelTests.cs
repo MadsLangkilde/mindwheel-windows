@@ -210,7 +210,7 @@ public sealed class WaitingPanelTests
     [Fact]
     public void TheLayoutFileKeepsWhatWasSet()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "mindmill-layout-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "mindwheel-layout-" + Guid.NewGuid().ToString("N"));
         try
         {
             var path = Path.Combine(dir, "layout.json");

@@ -10,8 +10,8 @@ namespace MindWheel.Client.Structure;
 /// </summary>
 public sealed record ReleaseFeed(string? Page, IReadOnlyList<ReleaseFeed.Release> Releases)
 {
-    public static readonly Uri FeedUrl = new("https://software.guldfisklabs.com/mindmill/releases.json");
-    public const string ProductPage = "https://software.guldfisklabs.com/mindmill/";
+    public static readonly Uri FeedUrl = new("https://software.guldfisklabs.com/mindwheel/releases.json");
+    public const string ProductPage = "https://software.guldfisklabs.com/mindwheel/";
 
     public sealed record Download(string? Url, string? Store);
 

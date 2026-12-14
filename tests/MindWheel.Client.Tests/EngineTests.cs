@@ -10,7 +10,7 @@ namespace MindWheel.Client.Tests;
 internal sealed class FakeEnvironment : IEngineEnvironment
 {
     public string EngineJsonPath => "/appdata/MindWheel/engine.json";
-    public string EngineExecutablePath => "/app/mindmill-engine.exe";
+    public string EngineExecutablePath => "/app/mindwheel-engine.exe";
     public int CurrentProcessId => 100;
     public string? Json;
     public bool ExeExists = true;

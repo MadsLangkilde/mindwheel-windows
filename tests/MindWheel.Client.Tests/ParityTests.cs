@@ -198,7 +198,7 @@ public sealed class ParityTests
     public void ReleaseFeedOffersOnlyNewerWindowsReleases()
     {
         var feed = ReleaseFeed.Parse("""
-            {"page":"https://software.guldfisklabs.com/mindmill/","releases":[
+            {"page":"https://software.guldfisklabs.com/mindwheel/","releases":[
               {"version":"0.9.9","platforms":{"windows":{"url":"https://x/0.9.9.msix"}}},
               {"version":"0.10","notes":["Panes"],"platforms":{"windows":{"url":"https://x/0.10.msix"},"macos":{"url":"https://x/m.dmg"}}},
               {"version":"1.0","platforms":{"macos":{"url":"https://x/1.dmg"}}},

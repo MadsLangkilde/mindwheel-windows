@@ -1,18 +1,18 @@
 #!/bin/bash
-# Starts the built mindmill-engine on a throwaway knowledge base and data folder, checks it answers a desktop client
+# Starts the built mindwheel-engine on a throwaway knowledge base and data folder, checks it answers a desktop client
 # (hello → app.structure → entries.list), then keeps it running for a client to test against (Ctrl-C stops it).
 #   scripts/smoke.sh            build, start, probe, keep running
 #   scripts/smoke.sh --once     build, start, probe, stop
-# Prints the engine.json path; a C# client reads port and token from it (or set MINDMILL_DATA to the data folder).
+# Prints the engine.json path; a C# client reads port and token from it (or set MINDWHEEL_DATA to the data folder).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 once=false
 [[ "${1:-}" == "--once" ]] && once=true
 
-swift build --product mindmill-engine >/dev/null
-bin="$(swift build --product mindmill-engine --show-bin-path)/mindmill-engine"
+swift build --product mindwheel-engine >/dev/null
+bin="$(swift build --product mindwheel-engine --show-bin-path)/mindwheel-engine"
 
-tmp="$(mktemp -d -t mindmill-smoke)"
+tmp="$(mktemp -d -t mindwheel-smoke)"
 kb="$tmp/kb"
 data="$tmp/data"
 mkdir -p "$kb/projects/demo/facts" "$kb/projects/demo/decisions" "$data"

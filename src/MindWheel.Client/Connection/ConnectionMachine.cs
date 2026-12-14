@@ -22,10 +22,10 @@ public sealed record ConnectionProblem(ConnectionProblem.Kinds Kind, string? Det
 
     public IReadOnlyList<string> Tips => Kind switch
     {
-        Kinds.EngineMissing => ["Reinstall MindWheel: mindmill-engine.exe belongs next to MindWheel.exe."],
+        Kinds.EngineMissing => ["Reinstall MindWheel: mindwheel-engine.exe belongs next to MindWheel.exe."],
         Kinds.ShellTooOld => ["Install the latest MindWheel."],
         Kinds.EngineDidNotStart or Kinds.Refused =>
-            ["Quit MindWheel from the notification area and open it again.", "If it keeps happening, check that security software isn't blocking mindmill-engine.exe."],
+            ["Quit MindWheel from the notification area and open it again.", "If it keeps happening, check that security software isn't blocking mindwheel-engine.exe."],
         Kinds.Unauthorized => ["Close every MindWheel window and open MindWheel again."],
         _ => ["MindWheel tries again by itself."],
     };

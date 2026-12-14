@@ -14,7 +14,7 @@ namespace MindWheel.App.Views;
 /// </summary>
 public static class WebWindows
 {
-    private const string PreviewHost = "preview.mindmill.invalid";
+    private const string PreviewHost = "preview.mindwheel.invalid";
 
     /// <summary>A delivery's pages: every request under the preview host is answered from <c>preview.get</c>.</summary>
     public static void OpenPreview(MindWheelApi api, string delivery, string path, string title)

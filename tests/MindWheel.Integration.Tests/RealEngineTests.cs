@@ -18,7 +18,7 @@ using MindWheel.ViewModels.Shell;
 
 namespace MindWheel.Integration.Tests;
 
-/// <summary>The shell's real client and view models against the real engine (MINDMILL_ENGINE).</summary>
+/// <summary>The shell's real client and view models against the real engine (MINDWHEEL_ENGINE).</summary>
 public class RealEngineTests
 {
 

@@ -16,7 +16,7 @@ public class EndToEndTests
     private sealed class Env : IEngineEnvironment
     {
         public string EngineJsonPath => "engine.json";
-        public string EngineExecutablePath => "mindmill-engine.exe";
+        public string EngineExecutablePath => "mindwheel-engine.exe";
         public int CurrentProcessId => 1;
         public string? ReadAllText(string path) => """{"port": 50000, "token": "secret", "pid": 7, "version": 1}""";
         public bool FileExists(string path) => true;

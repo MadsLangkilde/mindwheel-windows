@@ -1,12 +1,12 @@
 # MindWheel for Windows (desktop shell)
 
-The Windows desktop app of MindWheel: a WinUI 3 (Windows App SDK) shell that talks to `mindmill-engine.exe`, the shared
+The Windows desktop app of MindWheel: a WinUI 3 (Windows App SDK) shell that talks to `mindwheel-engine.exe`, the shared
 Swift engine, over a local WebSocket using the same protocol as the phones. The contract is
 `kb/docs/engine-host.md` plus `kb/docs/remote-api.md` in the Mac repository. The plan behind it is
 [docs/PLAN.md](docs/PLAN.md) (option A).
 
 ```
-mindmill-engine.exe  ◄── ws://127.0.0.1:<port>, token from engine.json ──►  MindWheel.exe (this repo)
+mindwheel-engine.exe  ◄── ws://127.0.0.1:<port>, token from engine.json ──►  MindWheel.exe (this repo)
    KBCore + KBEngine (Swift)                                                  WinUI 3 views
    phones over TLS                    requests both ways                       view models (portable, tested)
    factories, sessions, actions       platform.* requests: shell answers       Windows speech, audio, OCR, toasts
@@ -22,7 +22,7 @@ mindmill-engine.exe  ◄── ws://127.0.0.1:<port>, token from engine.json ─
 | `src/MindWheel.App` | `net10.0-windows10.0.19041.0`, WinUI 3 | C# compiles as a check; XAML not compiled | The window, page templates bound to the view models, wrapping chip layout, list/detail split that decides by its own width, fact graph canvas, notification-area icon, "keep working in the background". |
 | `tests/MindWheel.Client.Tests` | `net10.0`, xUnit | yes | Protocol round trips against remote-api.md shapes, RPC channel both ways (timeouts, errors, drops, concurrency) against an in-memory engine, engine discovery, connection and reconnect, platform dispatcher, actions, factory and project drafts, structure, voice. |
 | `tests/MindWheel.ViewModels.Tests` | `net10.0`, xUnit | yes | Every screen's behaviour, the shell, onboarding, voice engine selection and fallback, layout arithmetic, and one end-to-end run of the window over the real connection. |
-| `tests/MindWheel.Integration.Tests` | `net10.0`, xUnit | yes, with the engine | The real client and view models against the real `mindmill-engine`; skipped unless `MINDMILL_ENGINE` points at the binary. |
+| `tests/MindWheel.Integration.Tests` | `net10.0`, xUnit | yes, with the engine | The real client and view models against the real `mindwheel-engine`; skipped unless `MINDWHEEL_ENGINE` points at the binary. |
 
 Solution files: `MindWheel.slnx` (everything; Windows), `MindWheel.Portable.slnf` (the portable layers and tests; any OS),
 `MindWheel.WindowsCheck.slnf` (portable layers plus `Platform.Windows`, compiled off Windows as a check).
@@ -30,11 +30,11 @@ Solution files: `MindWheel.slnx` (everything; Windows), `MindWheel.Portable.slnf
 ## What is verified on macOS (2026-12-10, .NET SDK 11.0.100)
 
 - `dotnet test MindWheel.Portable.slnf`: **195 tests pass** (104 client, 91 view models); the 25 integration tests skip
-  unless `MINDMILL_ENGINE` is set. The net10.0 test projects run on the .NET 11 runtime through `RollForward=Major`.
+  unless `MINDWHEEL_ENGINE` is set. The net10.0 test projects run on the .NET 11 runtime through `RollForward=Major`.
 - **Against the real engine** (`engine/`, built with `swift build` from kb `core/` as of 2026-12-10):
-  `MINDMILL_ENGINE=<path to mindmill-engine> dotnet test tests/MindWheel.Integration.Tests` passes **25 of 25**. Each
+  `MINDWHEEL_ENGINE=<path to mindwheel-engine> dotnet test tests/MindWheel.Integration.Tests` passes **25 of 25**. Each
   test starts the engine with the shell's own locator on a throwaway knowledge base, data folder and **home folder**
-  (`HOME`, `CFFIXED_USER_HOME`), with `--plugin` pointing at the kb repository next to this one (`MINDMILL_PLUGIN`
+  (`HOME`, `CFFIXED_USER_HOME`), with `--plugin` pointing at the kb repository next to this one (`MINDWHEEL_PLUGIN`
   overrides). The isolated home holds a **stub `claude`** (`tests/MindWheel.Integration.Tests/Stub/claude`:
   `--version` 99, `auth status`, stream-json sessions, a reply with a choices block when a message says ASK, a crew order to archive itself when it says WRAP UP, an 8-second turn when it says SLOW), so the
   engine never finds the user's own Claude Code; the session tests refuse to run unless `desktop.tools` reports the
@@ -79,7 +79,7 @@ Prerequisites:
 1. Windows 10 2004 (19041) or later, x64 or ARM64.
 2. .NET SDK 10 (or Visual Studio 2022 17.14+ / 2026 with the "WinUI application development" workload, which brings
    the Windows App SDK tooling). The Windows App SDK runtime is carried along (self-contained), so users don't install it.
-3. The engine: `mindmill-engine.exe`, built with the Swift toolchain for Windows from the kb repo (`kb/core`), placed
+3. The engine: `mindwheel-engine.exe`, built with the Swift toolchain for Windows from the kb repo (`kb/core`), placed
    next to `MindWheel.exe`. Without it the window says "MindWheel's engine isn't installed".
 4. For the engine's work: Claude Code for Windows, which needs **Git for Windows**, and the **Python launcher** (`py -3`)
    for the `kb` CLI.
@@ -89,14 +89,14 @@ Prerequisites:
 ```powershell
 dotnet test MindWheel.Portable.slnf
 dotnet build MindWheel.slnx -c Debug -p:Platform=x64
-copy path\to\mindmill-engine.exe src\MindWheel.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\
+copy path\to\mindwheel-engine.exe src\MindWheel.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\
 src\MindWheel.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\MindWheel.exe
 ```
 
 Or open `MindWheel.slnx` in Visual Studio, set `MindWheel.App` as the start-up project and platform `x64`, and run.
 
 The app reads `%APPDATA%\MindWheel\engine.json`; when there is none, or its pid isn't running, it starts
-`mindmill-engine.exe --parent <pid>` and waits up to 10 s. It then says `hello` with
+`mindwheel-engine.exe --parent <pid>` and waits up to 10 s. It then says `hello` with
 `{"token", "client": "desktop", "platform": "windows"}` and answers the engine's `platform.*` requests.
 
 `.github/workflows/windows.yml` builds the full solution for x64 and ARM64, runs the tests and publishes an unpackaged
@@ -170,7 +170,7 @@ All fixed in the engine the same day, and the tests run without workarounds:
 - `tracker.items` waits for a fresh backlog after a change.
 - `prs.list` is empty for scopes without Azure DevOps.
 - `test.status` detects targets the first time and carries a `note` when no repository is on the machine.
-- `MINDMILL_CLAUDE` / `--claude` point the engine at another `claude`.
+- `MINDWHEEL_CLAUDE` / `--claude` point the engine at another `claude`.
 
 Still untested: `desktop.state` sent when a factory asks a question. That needs a running factory whose session
 calls `kb factory ask`.
@@ -181,7 +181,7 @@ calls `kb factory ask`.
 2. `dotnet build MindWheel.slnx -p:Platform=x64`: fix the XAML compiler's errors (x:Bind types, resource order, the
    two-way `{Binding}` selections).
 3. Start without an engine: the connection bar says the engine is missing, with the reinstall tip; Try again works.
-4. Start with `mindmill-engine.exe`: engine.json is read or the engine is started; `hello` succeeds; the sidebar and
+4. Start with `mindwheel-engine.exe`: engine.json is read or the engine is started; `hello` succeeds; the sidebar and
    project switcher fill; Plan/Build switches and the engine hears `desktop.mode`.
 5. Resize to ~350 px wide on every page: nothing clipped, chip and button rows wrap, list/detail shows one at a time
    with Back, lists and empty states sit at the top, no horizontal scroll.

@@ -8,7 +8,7 @@ Status: **proposal, waiting for approval.** No code has been written. Source sur
 | Part | Where | Size | What it is |
 |---|---|---|---|
 | `kb` CLI | `scripts/kb.py` | 8,100 lines, Python stdlib only | Reads and writes the knowledge base, tracker (Azure DevOps/Jira/local), PRs, crew state, scans, strategies. Everything else calls it. |
-| Plugin | `skills/` (17), `hooks/hooks.json`, `strategies/` (4), `bin/kb` | | What Claude Code sessions load with `--plugin-dir`: skills such as `mindmill:meeting`, `mindmill:work-item`; hooks that load the KB index and report edits. |
+| Plugin | `skills/` (17), `hooks/hooks.json`, `strategies/` (4), `bin/kb` | | What Claude Code sessions load with `--plugin-dir`: skills such as `mindwheel:meeting`, `mindwheel:work-item`; hooks that load the KB index and report edits. |
 | KBCore | `macos/Sources/KBCore` | 18,000 lines, 104 files | Testable logic: KB index and entries, facts/tags/graph/quiz, follow-ups, meetings, goals, backlog and sprints, factory rules and dashboard, Claude session launch and stream parsing, action catalog, remote protocol, voice state machines, realtime provider wires, test adapters and plans. 510 tests. |
 | KB (app) | `macos/Sources/KB` | 43,000 lines, 130 files | SwiftUI UI **and** the engines: `AppModel` (@Observable, @MainActor) with ~25 extensions holding the factory engine, crew/session engine, remote server, action handlers, test delivery, voice brain, realtime relay, meeting controller. |
 | Android | `android/` | Kotlin/Compose | A client of the Mac over `docs/remote-api.md` (JSON over a TLS WebSocket). Keeps its own logic; the protocol doc is the contract. |
@@ -84,7 +84,7 @@ The CLI and plugin also need small Windows fixes. Both run on the Mac too, so th
 ```
 
 - **One engine, two hosts.** KBEngine runs inside the Mac app as today. On Windows it runs as a small Swift host
-  process (`mindmill-engine.exe`) that also serves phones. The Windows UI talks to it over the same protocol the
+  process (`mindwheel-engine.exe`) that also serves phones. The Windows UI talks to it over the same protocol the
   Android app already uses (`docs/remote-api.md`), on localhost with a local token. That protocol already covers
   nearly everything ("everything controllable from the app"), so the Windows UI is mostly a desktop client of a
   contract that exists and is tested, and Mac, Windows and phones stay in step.

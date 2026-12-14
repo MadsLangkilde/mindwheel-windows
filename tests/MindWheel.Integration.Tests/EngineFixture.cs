@@ -12,12 +12,12 @@ using MindWheel.ViewModels.Infrastructure;
 
 namespace MindWheel.Integration.Tests;
 
-/// <summary>Runs only when <c>MINDMILL_ENGINE</c> points at a built <c>mindmill-engine</c>.</summary>
+/// <summary>Runs only when <c>MINDWHEEL_ENGINE</c> points at a built <c>mindwheel-engine</c>.</summary>
 public sealed class EngineFactAttribute : FactAttribute
 {
     public EngineFactAttribute()
     {
-        if (EngineFixture.Binary is null) Skip = "Set MINDMILL_ENGINE to a built mindmill-engine to run the integration tests.";
+        if (EngineFixture.Binary is null) Skip = "Set MINDWHEEL_ENGINE to a built mindwheel-engine to run the integration tests.";
     }
 }
 
@@ -27,9 +27,9 @@ public sealed class EngineFactAttribute : FactAttribute
 /// </summary>
 public sealed class EngineFixture : IAsyncDisposable
 {
-    public static string? Binary => System.Environment.GetEnvironmentVariable("MINDMILL_ENGINE") is { Length: > 0 } p && File.Exists(p) ? p : null;
+    public static string? Binary => System.Environment.GetEnvironmentVariable("MINDWHEEL_ENGINE") is { Length: > 0 } p && File.Exists(p) ? p : null;
 
-    public string Root { get; } = Directory.CreateTempSubdirectory("mindmill-it-").FullName;
+    public string Root { get; } = Directory.CreateTempSubdirectory("mindwheel-it-").FullName;
     public string Kb => Path.Combine(Root, "kb");
     public string Data => Path.Combine(Root, "data");
     public string EngineJson => Path.Combine(Data, "engine.json");
@@ -42,7 +42,7 @@ public sealed class EngineFixture : IAsyncDisposable
     public string Code => Path.Combine(Home, "code");
 
     /// <summary>The kb plugin (scripts/kb.py) from the kb repository next to this one; only read.</summary>
-    public static string Plugin => System.Environment.GetEnvironmentVariable("MINDMILL_PLUGIN") is { Length: > 0 } p ? p
+    public static string Plugin => System.Environment.GetEnvironmentVariable("MINDWHEEL_PLUGIN") is { Length: > 0 } p ? p
         : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../claude_plugins/kb"));
     public SystemEngineEnvironment EngineEnvironment { get; }
     public EngineLocator Locator { get; }

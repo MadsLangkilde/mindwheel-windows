@@ -44,7 +44,7 @@ public interface IEngineEnvironment
 
 public enum EngineProblemKind
 {
-    /// <summary><c>mindmill-engine.exe</c> isn't next to the shell.</summary>
+    /// <summary><c>mindwheel-engine.exe</c> isn't next to the shell.</summary>
     Missing,
     /// <summary>engine.json has a newer version than this shell knows: update the shell.</summary>
     TooNew,
@@ -126,7 +126,7 @@ public sealed class SystemEngineEnvironment : IEngineEnvironment
     {
         ExtraEnvironment = extraEnvironment ?? new Dictionary<string, string>();
         EngineJsonPath = engineJsonPath ?? DefaultEngineJsonPath();
-        EngineExecutablePath = engineExecutablePath ?? Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "mindmill-engine.exe" : "mindmill-engine");
+        EngineExecutablePath = engineExecutablePath ?? Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "mindwheel-engine.exe" : "mindwheel-engine");
         ExtraArguments = extraArguments ?? [];
     }
 
@@ -140,10 +140,10 @@ public sealed class SystemEngineEnvironment : IEngineEnvironment
     public string EngineExecutablePath { get; }
     public int CurrentProcessId => Environment.ProcessId;
 
-    /// <summary>engine-host.md: <c>%APPDATA%\MindWheel</c>, the KB app's folder on a Mac, or <c>MINDMILL_DATA</c>.</summary>
+    /// <summary>engine-host.md: <c>%APPDATA%\MindWheel</c>, the KB app's folder on a Mac, or <c>MINDWHEEL_DATA</c>.</summary>
     public static string DefaultEngineJsonPath()
     {
-        if (Environment.GetEnvironmentVariable("MINDMILL_DATA") is { Length: > 0 } data) return Path.Combine(data, "engine.json");
+        if (Environment.GetEnvironmentVariable("MINDWHEEL_DATA") is { Length: > 0 } data) return Path.Combine(data, "engine.json");
         if (OperatingSystem.IsWindows())
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MindWheel", "engine.json");
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -208,7 +208,7 @@ public sealed class SystemEngineEnvironment : IEngineEnvironment
         };
         foreach (var a in arguments.Concat(ExtraArguments)) psi.ArgumentList.Add(a);
         if (Path.GetDirectoryName(EngineJsonPath) is { Length: > 0 } dataFolder && !ExtraArguments.Contains("--data"))
-            psi.Environment["MINDMILL_DATA"] = dataFolder;
+            psi.Environment["MINDWHEEL_DATA"] = dataFolder;
         foreach (var (k, v) in ExtraEnvironment) psi.Environment[k] = v;
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("The process didn't start.");
         return p.Id;

@@ -111,10 +111,10 @@ final class TempKB {
     private let suite: String
 
     init() throws {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent("mindmill-engine-tests-\(UUID().uuidString)")
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("mindwheel-engine-tests-\(UUID().uuidString)")
         root = base.appendingPathComponent("kb")
         data = base.appendingPathComponent("data")
-        suite = "mindmill-engine-tests-\(UUID().uuidString)"
+        suite = "mindwheel-engine-tests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)!
         try write("kb.json", """
         {"version": 1, "projects": [
