@@ -89,6 +89,53 @@ public sealed class ParityTests
     }
 
     [Fact]
+    public void SessionInfoReadsProgress()
+    {
+        SessionProgress? Read(string progress) => SessionInfo.Parse(Wire.ParseObject($$"""{"id":"s1","state":"working"{{progress}}}""")!).Progress;
+
+        var p = Read(""","progress":{"steps":[" Read the task ","Plan",3,"","Build"],"current":1,"now":" Reading Login.kt ","next":"Build","done":false}""")!;
+        Assert.Equal(["Read the task", "Plan", "Build"], p.Steps);
+        Assert.Equal(1, p.Current);
+        Assert.Equal("Reading Login.kt", p.Now);
+        Assert.Equal("Build", p.Next);
+        Assert.False(p.Done);
+        Assert.Equal("Step 2 of 3", p.Position);
+        Assert.Equal("Plan", p.CurrentTitle);
+
+        Assert.Equal(2, Read(""","progress":{"steps":["A","B","C"],"current":9}""")!.Current);
+        Assert.Equal(0, Read(""","progress":{"steps":["A","B"],"current":-3}""")!.Current);
+        var bare = Read(""","progress":{"steps":["A","B"],"next":"  ","done":true}""")!;
+        Assert.Equal(0, bare.Current);
+        Assert.Equal("", bare.Now);
+        Assert.Null(bare.Next);
+        Assert.True(bare.Done);
+
+        Assert.Null(Read(""));
+        Assert.Null(Read(""","progress":null"""));
+        Assert.Null(Read(""","progress":"Step 2"""));
+        Assert.Null(Read(""","progress":{"steps":"A","current":0}"""));
+        Assert.Null(Read(""","progress":{"steps":["Only one"],"current":0}"""));
+        Assert.Null(Read(""","progress":{"steps":["A",""],"current":0}"""));
+    }
+
+    [Fact]
+    public void SessionInfoReadsConnectionLostAndCanRetry()
+    {
+        SessionInfo Read(string extra) => SessionInfo.Parse(Wire.ParseObject($$"""{"id":"s1","state":"idle"{{extra}}}""")!);
+
+        var lost = Read(""","connectionLost":true,"canRetry":true""");
+        Assert.True(lost.ConnectionLost);
+        Assert.True(lost.CanRetry);
+        var retry = Read(""","canRetry":true""");
+        Assert.False(retry.ConnectionLost);
+        Assert.True(retry.CanRetry);
+        var older = Read("");
+        Assert.False(older.ConnectionLost);
+        Assert.False(older.CanRetry);
+        Assert.False(Read(""","connectionLost":"yes","canRetry":null""").ConnectionLost);
+    }
+
+    [Fact]
     public void SessionInfoReadsAsking()
     {
         Assert.Equal(2, SessionInfo.Parse(Wire.ParseObject("""{"id":"s1","state":"working","busy":true,"asking":2}""")!).Asking);

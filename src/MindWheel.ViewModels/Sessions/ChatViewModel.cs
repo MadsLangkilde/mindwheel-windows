@@ -22,6 +22,11 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     [ObservableProperty] private bool _showsTakeBack;
     /// <summary>It waits for the turn running now (queued) rather than being sent and not started on.</summary>
     [ObservableProperty] private bool _waitsForTurn;
+    /// <summary>The session's last error item while the engine can try it again: Try Again under it.</summary>
+    [ObservableProperty] private bool _showsRetry;
+    /// <summary>Claude couldn't be reached: beside Try Again, the note that it carries on by itself.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RetryTooltip))] private bool _waitsForConnection;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RetryTitle), nameof(CanRetry))] private bool _isRetrying;
     [ObservableProperty] private bool _isMatch;
     [ObservableProperty] private bool _isCurrentMatch;
 
@@ -42,6 +47,11 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     public const string DismissedTitle = "You dismissed this question";
     public const string WaitingTitle = "Waiting for this turn to end";
     public const string TakeBackTitle = "Cancel and Edit";
+    public const string TryAgainTitle = "Try Again";
+    public const string RetryingTitle = "Trying Again…";
+    public string RetryTitle => IsRetrying ? RetryingTitle : TryAgainTitle;
+    public bool CanRetry => !IsRetrying;
+    public string RetryTooltip => WaitsForConnection ? "Carry on where it was" : "Send your last message again";
     public const string TakeBackTooltip = "Take this message back (Esc): it returns to the box below to change. If Claude has started on it, it stops.";
     public string RoleTitle => Row.From is { } f ? CrewMessage.KindTitle(f, Row.Spoken) : IsUser ? (Row.Spoken ? "You, out loud" : "You") : Row.Role == "assistant" ? "Claude" : "";
     public string SenderGlyph => Row.From is { } f ? CrewMessage.Glyph(f.Kind) : "";
@@ -103,8 +113,9 @@ public sealed partial class BackgroundOptionViewModel(int index, string label) :
 }
 
 /// <summary>
-/// One session's conversation. Keeps in step with <c>session.changed</c> and <c>since</c>. Its actions (stop, retry,
-/// allow, strategy, test, archive…) live in the session header, never on the rows of a session list.
+/// One session's conversation. Keeps in step with <c>session.changed</c> and <c>since</c>. Its actions (stop, allow,
+/// strategy, test, archive…) live in the session header, never on the rows of a session list; Try Again sits under
+/// its last error.
 /// </summary>
 public sealed partial class ChatViewModel : PageViewModel
 {
@@ -156,10 +167,15 @@ public sealed partial class ChatViewModel : PageViewModel
     [ObservableProperty] private int _currentMatch = -1;
     [ObservableProperty] private bool _isDelivering;
     [ObservableProperty] private Delivery? _failedBuild;
+    /// <summary>Try Again was clicked and <c>session.retry</c> hasn't come back yet.</summary>
+    [ObservableProperty] private bool _isRetrying;
     /// <summary>"Waiting on you" in the overview session and in a lead; null in other sessions.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsWaiting))] private WaitingPanelViewModel? _waiting;
 
     public bool ShowsWaiting => Waiting?.IsShown == true;
+
+    /// <summary>Where it is in its work: a quiet line under the header (not in the overview session).</summary>
+    public SessionProgressViewModel Progress { get; } = new();
 
     public string StateTitle => SessionGroups.StateTitle(State);
     public bool NeedsYou => State is "waiting" or "blocked" && Session?.QuestionLeftBehind != true;
@@ -272,13 +288,20 @@ public sealed partial class ChatViewModel : PageViewModel
         UpdateBackgroundOptions();
     }
 
-    partial void OnBusyChanged(bool value) => OnPropertyChanged(nameof(IsWorking));
+    partial void OnBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsWorking));
+        UpdateProgress();
+    }
+
+    private void UpdateProgress() => Progress.Update(Session?.Role == "overseer" ? null : Session?.Progress, Busy);
     partial void OnSpaceChanged(string value)
     {
         Notify(nameof(IsPlan), nameof(IsBuild));
         UpdateWaiting();
     }
     partial void OnIsDeliveringChanged(bool value) => OnPropertyChanged(nameof(TestTitle));
+    partial void OnIsRetryingChanged(bool value) => OfferRetry();
 
     partial void OnSessionChanged(SessionInfo? value)
     {
@@ -290,6 +313,7 @@ public sealed partial class ChatViewModel : PageViewModel
             nameof(BackgroundPromptIsPermission), nameof(BackgroundPromptCaption), nameof(HasBackgroundPermissionDetail), nameof(HasBackgroundQuestionDetail));
         UpdateBackgroundOptions();
         UpdateWaiting();
+        UpdateProgress();
     }
 
     private void UpdateWaiting()
@@ -400,6 +424,7 @@ public sealed partial class ChatViewModel : PageViewModel
             last.ShowsTakeBack = true;
             last.WaitsForTurn = Session?.Queued > 0;
         }
+        OfferRetry();
         Replace(AskOptions, (Session?.Asks?.Options ?? []).Select(o => new ChoiceOptionViewModel(o)));
         Replace(Denials, IsBlocked ? _log.Denials : []);
         Replace(Suggestions, Session?.Incognito == true ? [] : _log.Suggestions);
@@ -407,6 +432,21 @@ public sealed partial class ChatViewModel : PageViewModel
             nameof(CanAddAllSuggestions), nameof(ShowsIncognitoSwitch), nameof(ShowsIncognitoLine), nameof(CanDismissQuestion));
         Find(Math.Max(0, CurrentMatch));
     }
+
+    /// <summary>
+    /// Try Again under the last error item while the engine says it can be retried (<c>canRetry</c>), and while a
+    /// click on it is on its way; when Claude couldn't be reached (<c>connectionLost</c>), with the note that it
+    /// carries on by itself. Engines without the <c>retry</c> feature keep it in the Session menu instead.
+    /// </summary>
+    private void OfferRetry()
+    {
+        if (Rows.LastOrDefault(r => r.IsError) is not { } failed) return;
+        failed.ShowsRetry = Session?.CanRetry == true || IsRetrying;
+        failed.WaitsForConnection = Session?.ConnectionLost == true;
+        failed.IsRetrying = IsRetrying;
+    }
+
+    public bool RetryInMenu => !Services.Has("retry");
 
     // MARK: Sending
 
@@ -790,7 +830,21 @@ public sealed partial class ChatViewModel : PageViewModel
         }
     }
 
-    [RelayCommand] private Task RetryAsync() => RunActionAsync("session.retry", Wire.Of(("id", SessionId)), reload: false);
+    [RelayCommand]
+    private async Task RetryAsync()
+    {
+        if (IsRetrying) return;
+        IsRetrying = true;
+        try
+        {
+            if ((await RunActionAsync("session.retry", Wire.Of(("id", SessionId)), reload: false))?.Ok == true) await FetchAsync();
+        }
+        finally
+        {
+            IsRetrying = false;
+        }
+    }
+
     [RelayCommand] private Task AllowAsync() => RunActionAsync("session.allow", Wire.Of(("id", SessionId)), reload: false);
     [RelayCommand] private Task MoveToBuildAsync() => RunActionAsync("session.to_build", Wire.Of(("id", SessionId)), reload: false);
 

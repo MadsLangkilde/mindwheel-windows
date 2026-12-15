@@ -56,6 +56,13 @@ public sealed partial class SessionTemplates : ResourceDictionary
     public static Brush BackgroundNoteBrush(bool blocked) =>
         (Brush)Application.Current.Resources[blocked ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"];
 
+    /// <summary>A progress dot or step mark: accent for steps done and the current one, grey for later ones.</summary>
+    public static Brush ProgressBrush(bool accent) =>
+        (Brush)Application.Current.Resources[accent ? "AccentFillColorDefaultBrush" : "ControlStrongFillColorDefaultBrush"];
+
+    public static Brush ProgressTextBrush(bool current) =>
+        (Brush)Application.Current.Resources[current ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush"];
+
     public static string RoleTitle(string role) => role switch
     {
         "user" => "You",

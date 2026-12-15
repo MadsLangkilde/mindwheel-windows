@@ -4,6 +4,9 @@
 # ending with a choices block, so the session waits on the user; WRAP UP makes it order its own archiving (`kb crew
 # archive me`, written as the crew order), which the engine turns into a question for the user; SLOW makes the turn
 # take 8 seconds, so a message sent meanwhile waits for it. The app's request for previews gets the question again.
+# The engine's look at where a session is in its work gets three steps, on the second. The first DROP in a session
+# fails its turn as if the API couldn't be reached, and the first BREAK fails it with another error; sent again, each
+# gets a reply.
 # Every call is logged
 # next to this file.
 import json, os, sys, uuid
@@ -32,6 +35,7 @@ for flag in ("--session-id", "--resume"):
     if flag in args:
         sid = args[args.index(flag) + 1]
 sid = sid or str(uuid.uuid4())
+failed = set()
 out({"type": "system", "subtype": "init", "session_id": sid, "mcp_servers": []})
 for line in sys.stdin:
     try:
@@ -45,6 +49,18 @@ for line in sys.stdin:
         continue
     content = msg.get("message", {}).get("content", [])
     text = " ".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+    if "short steps in order" in text:
+        reply = json.dumps({"steps": ["Read the task", "Change the header", "Check it works"], "current": 1,
+                            "now": "Changing the header colour", "next": "Check it works", "done": False})
+        out({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": reply}]}, "session_id": sid})
+        out({"type": "result", "subtype": "success", "is_error": False, "result": reply, "session_id": sid})
+        continue
+    failure = next((f for f in ("DROP", "BREAK") if f in text and f not in failed), None)
+    if failure:
+        failed.add(failure)
+        error = "API Error: Connection error." if failure == "DROP" else "The stub broke."
+        out({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": error, "session_id": sid})
+        continue
     if "SLOW" in text:
         import time
         time.sleep(8)

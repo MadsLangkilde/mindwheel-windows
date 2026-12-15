@@ -104,10 +104,16 @@ public sealed record SessionInfo(
     /// <summary>A usage limit stopped it; it carries on by itself at <see cref="ResumesAt"/>.</summary>
     public bool LimitStopped { get; init; }
     public DateTimeOffset? ResumesAt { get; init; }
+    /// <summary>Its turn failed because Claude couldn't be reached; the engine checks now and then and it carries on by itself.</summary>
+    public bool ConnectionLost { get; init; }
+    /// <summary>Its last error can be tried again (<c>session.retry</c>).</summary>
+    public bool CanRetry { get; init; }
     /// <summary>Claude Code runs it in the background, started by a project's skill; its lead talks to it.</summary>
     public BackgroundRun? Background { get; init; }
     /// <summary>It asked to have folders trusted in Claude Code, which <c>claude --bg</c> needs (<c>session.trust</c>).</summary>
     public TrustAsk? TrustAsk { get; init; }
+    /// <summary>Where it is in its work, worked out by the engine as it goes; null before the first look.</summary>
+    public SessionProgress? Progress { get; init; }
 
     public static SessionInfo Parse(JsonObject o) => new(
         o.Text("id") ?? "", o.Str("title") ?? "Session", o.Str("space") ?? "plan", o.Str("role") ?? "", o.Str("state") ?? "",
@@ -131,9 +137,33 @@ public sealed record SessionInfo(
         PrOutcome = o.Obj("prOutcome") is { } p ? Protocol.PrOutcome.Parse(p) : null,
         LimitStopped = o.Bool("limitStopped") == true,
         ResumesAt = o.Double("resumesAt") is { } r and > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)(r * 1000)) : null,
+        ConnectionLost = o.Bool("connectionLost") == true,
+        CanRetry = o.Bool("canRetry") == true,
         Background = BackgroundRun.Parse(o.Obj("background")),
         TrustAsk = Protocol.TrustAsk.Parse(o.Obj("trustAsk")),
+        Progress = SessionProgress.Parse(o.Obj("progress")),
     };
+}
+
+/// <summary><c>progress</c> on a session: the steps of the whole job, the one it is on, what it does now and next.</summary>
+public sealed record SessionProgress(IReadOnlyList<string> Steps, int Current, string Now, string? Next, bool Done)
+{
+    public string? CurrentTitle => Current >= 0 && Current < Steps.Count ? Steps[Current] : null;
+
+    /// <summary>"Step 2 of 6"</summary>
+    public string Position => $"Step {Math.Min(Current + 1, Steps.Count)} of {Steps.Count}";
+
+    /// <summary>Null when missing or with fewer than two steps; <see cref="Current"/> kept within the steps.</summary>
+    public static SessionProgress? Parse(JsonObject? o)
+    {
+        if (o is null) return null;
+        var steps = o.Arr("steps").OfType<JsonValue>().Where(v => v.GetValueKind() == System.Text.Json.JsonValueKind.String)
+            .Select(v => v.GetValue<string>().Trim()).Where(s => s.Length > 0).ToList();
+        if (steps.Count < 2) return null;
+        var next = o.Str("next")?.Trim();
+        return new(steps, Math.Clamp(o.Int("current") ?? 0, 0, steps.Count - 1), o.Str("now")?.Trim() ?? "",
+            string.IsNullOrEmpty(next) ? null : next, o.Bool("done") == true);
+    }
 }
 
 /// <summary>

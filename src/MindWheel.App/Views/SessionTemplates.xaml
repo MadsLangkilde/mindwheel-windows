@@ -94,6 +94,17 @@
                     </ItemsRepeater>
                 </StackPanel>
             </Border>
+            <!-- The session's last error while it can be tried again; when Claude couldn't be reached, also that it carries on by itself. -->
+            <StackPanel Spacing="4" HorizontalAlignment="Left" MaxWidth="760" Visibility="{x:Bind ShowsRetry, Mode=OneWay}">
+                <Button Tag="Retry" Click="OnCommand" Padding="8,3" IsEnabled="{x:Bind CanRetry, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind RetryTooltip, Mode=OneWay}" AutomationProperties.Name="{x:Bind RetryTitle, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE72C;" FontSize="12" Visibility="{x:Bind CanRetry, Mode=OneWay}" />
+                        <ProgressRing IsActive="{x:Bind IsRetrying, Mode=OneWay}" Width="12" Height="12" Visibility="{x:Bind IsRetrying, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind RetryTitle, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
             <!-- The user's last message while it can be taken back: Cancel and Edit (also Esc). -->
             <controls:WrapPanel HorizontalAlignment="Right" Visibility="{x:Bind ShowsTakeBack, Mode=OneWay}">
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:ChatRowViewModel.WaitingTitle}" VerticalAlignment="Center" Visibility="{x:Bind WaitsForTurn, Mode=OneWay}" />
@@ -309,7 +320,7 @@
                         <DropDownButton.Flyout>
                             <MenuFlyout>
                                 <MenuFlyoutItem Text="Stop what it's doing" Command="{x:Bind StopCommand}" />
-                                <MenuFlyoutItem Text="Send the last message again" Command="{x:Bind RetryCommand}" />
+                                <MenuFlyoutItem Text="Send the last message again" Command="{x:Bind RetryCommand}" Visibility="{x:Bind RetryInMenu}" />
                                 <MenuFlyoutItem Text="Allow what it was refused" Command="{x:Bind AllowCommand}" />
                                 <MenuFlyoutItem Text="Move to Build" Command="{x:Bind MoveToBuildCommand}" />
                                 <MenuFlyoutSeparator />
@@ -326,6 +337,62 @@
                 </controls:WrapPanel>
             </StackPanel>
             <StackPanel Grid.Row="1" Spacing="4">
+                <!-- Where it is in its work: one quiet line under the header, changed in place; a click shows every step. -->
+                <Border Visibility="{x:Bind Progress.IsShown, Mode=OneWay}" Padding="10,6" CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <StackPanel Spacing="6">
+                        <Button Command="{x:Bind Progress.ToggleCommand}" ToolTipService.ToolTip="{x:Bind Progress.ToggleTip, Mode=OneWay}"
+                                AutomationProperties.Name="{x:Bind Progress.Headline, Mode=OneWay}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="0">
+                            <Grid ColumnSpacing="8" RowSpacing="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <ItemsRepeater ItemsSource="{x:Bind Progress.Steps}" VerticalAlignment="Top" Margin="0,7,0,0" AutomationProperties.AccessibilityView="Raw">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Horizontal" Spacing="3" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="sessions:ProgressStepViewModel">
+                                            <Border Height="6" CornerRadius="3" Width="{x:Bind DotWidth, Mode=OneWay}" Opacity="{x:Bind DotOpacity, Mode=OneWay}"
+                                                    Background="{x:Bind views:SessionTemplates.ProgressBrush(IsAccent), Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <TextBlock Grid.Column="1" Style="{StaticResource Body}" FontWeight="SemiBold" Text="{x:Bind Progress.Headline, Mode=OneWay}" />
+                                <FontIcon Grid.Column="2" Glyph="{x:Bind Progress.Chevron, Mode=OneWay}" FontSize="10" VerticalAlignment="Top" Margin="0,5,0,0"
+                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Secondary}" Text="{x:Bind Progress.Detail, Mode=OneWay}"
+                                           Visibility="{x:Bind Progress.HasDetail, Mode=OneWay}" />
+                            </Grid>
+                        </Button>
+                        <ItemsRepeater ItemsSource="{x:Bind Progress.Steps}" Visibility="{x:Bind Progress.IsExpanded, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="4" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="sessions:ProgressStepViewModel">
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="12" VerticalAlignment="Top" Margin="0,4,0,0"
+                                                  Foreground="{x:Bind views:SessionTemplates.ProgressBrush(IsAccent), Mode=OneWay}" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource Body}" Text="{x:Bind Title, Mode=OneWay}"
+                                                   Foreground="{x:Bind views:SessionTemplates.ProgressTextBrush(IsCurrent), Mode=OneWay}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+                </Border>
                 <!-- Find in this conversation: a bar in the layout, never over the transcript. -->
                 <controls:WrapPanel Visibility="{x:Bind IsFinding, Mode=OneWay}">
                     <TextBox PlaceholderText="Find in this conversation" MinWidth="200" Text="{x:Bind FindText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />

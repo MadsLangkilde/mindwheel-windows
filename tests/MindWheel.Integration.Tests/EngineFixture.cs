@@ -81,8 +81,9 @@ public sealed class EngineFixture : IAsyncDisposable
         File.WriteAllText(Path.Combine(Code, "site", "index.html"), "<!doctype html><title>Demo</title><link rel=stylesheet href=style.css><h1>Demo</h1>");
         File.WriteAllText(Path.Combine(Code, "site", "style.css"), "h1 { color: navy; }");
 
+        // Nothing answers at that address, so a session that lost the connection waits for Try Again instead of the engine's check.
         EngineEnvironment = new SystemEngineEnvironment(EngineJson, Binary, ["--kb", Kb, "--data", Data, "--plugin", Plugin],
-            new Dictionary<string, string> { ["HOME"] = Home, ["CFFIXED_USER_HOME"] = Home, ["ZDOTDIR"] = Home });
+            new Dictionary<string, string> { ["HOME"] = Home, ["CFFIXED_USER_HOME"] = Home, ["ZDOTDIR"] = Home, ["ANTHROPIC_BASE_URL"] = "http://127.0.0.1:9" });
         Locator = new EngineLocator(EngineEnvironment);
         Connection = new EngineConnection(Locator, new WebSocketConnector());
         Connection.Rpc.Events.Subscribe("*", e => Events.Enqueue(e));

@@ -132,6 +132,84 @@ public class RealEngineBuildTests
     }
 
     [EngineFact]
+    public async Task ASessionsProgressShowsAboveTheChatAndNeverInIt()
+    {
+        await using var f = new EngineFixture();
+        var shell = new ShellViewModel(f.Rpc, f.Connection.Rpc.Events, new InlineDispatcher(), new Dialogs(), f.Connection, frames: f.Connection.Rpc);
+        await f.StartAsync();
+        await RequireStubAsync(f);
+        await EngineFixture.Until(() => shell.Services.Scope == "demo", TimeSpan.FromSeconds(10));
+
+        var sessions = new BuildSessionsViewModel(shell.Services, "Demo", "demo") { Brief = "Make the header navy" };
+        await sessions.StartCommand.ExecuteAsync(null);
+        var chat = sessions.Chat!;
+        await EngineFixture.Until(() => chat.Items.Any(i => i.Role == "assistant"), TimeSpan.FromSeconds(30));
+        chat.Draft = "And the footer";
+        await chat.SendCommand.ExecuteAsync(null);
+        await EngineFixture.Until(() => chat.Progress.IsShown, TimeSpan.FromSeconds(45),
+            () => "no progress; chat: " + string.Join(" | ", chat.Items.Select(i => $"{i.Role}: {i.Text}")));
+
+        Assert.Equal("Step 2 of 3 · Change the header", chat.Progress.Headline);
+        Assert.EndsWith("Changing the header colour · Next: Check it works", chat.Progress.Detail);
+        Assert.Equal([ProgressStepState.Done, ProgressStepState.Current, ProgressStepState.Later], chat.Progress.Steps.Select(s => s.State));
+        var listed = (await Api(f).SessionsAsync("demo")).Single(s => s.Id == chat.SessionId);
+        Assert.Equal(["Read the task", "Change the header", "Check it works"], listed.Progress!.Steps);
+        Assert.DoesNotContain(chat.Items, i => i.Text.Contains("Change the header", StringComparison.Ordinal));
+        shell.Dispose();
+    }
+
+    [EngineFact]
+    public async Task TryAgainSitsUnderTheLastErrorWhileTheEngineCanRetryIt()
+    {
+        await using var f = new EngineFixture();
+        var shell = new ShellViewModel(f.Rpc, f.Connection.Rpc.Events, new InlineDispatcher(), new Dialogs(), f.Connection, frames: f.Connection.Rpc);
+        await f.StartAsync();
+        await RequireStubAsync(f);
+        await EngineFixture.Until(() => shell.Services.Scope == "demo", TimeSpan.FromSeconds(10));
+        Assert.True(shell.Services.Has("retry"));
+
+        var sessions = new BuildSessionsViewModel(shell.Services, "Demo", "demo") { Brief = "Make the header navy" };
+        await sessions.StartCommand.ExecuteAsync(null);
+        var chat = sessions.Chat!;
+        Assert.False(chat.RetryInMenu);
+        string Why() => "chat: " + string.Join(" | ", chat.Items.Select(i => $"{i.Role}: {i.Text}"));
+        await EngineFixture.Until(() => chat.Items.Any(i => i.Role == "assistant"), TimeSpan.FromSeconds(30), Why);
+        Assert.DoesNotContain(chat.Rows, r => r.ShowsRetry);
+
+        chat.Draft = "BREAK the build";
+        await chat.SendCommand.ExecuteAsync(null);
+        await EngineFixture.Until(() => chat.Rows.Any(r => r.ShowsRetry), TimeSpan.FromSeconds(30), Why);
+        var broke = chat.Rows.Single(r => r.ShowsRetry);
+        Assert.Same(chat.Rows.Last(r => r.IsError), broke);
+        Assert.False(broke.WaitsForConnection);
+        Assert.True(chat.Session!.CanRetry);
+        Assert.False(chat.Session.ConnectionLost);
+        await chat.RetryCommand.ExecuteAsync(null);
+        await EngineFixture.Until(() => chat.Items.Any(i => i.Role == "assistant" && i.Text.Contains("BREAK the build")) && !chat.Rows.Any(r => r.ShowsRetry),
+            TimeSpan.FromSeconds(30), Why);
+
+        chat.Draft = "DROP the cache";
+        await chat.SendCommand.ExecuteAsync(null);
+        await EngineFixture.Until(() => chat.Rows.Any(r => r.ShowsRetry && r.WaitsForConnection), TimeSpan.FromSeconds(30), Why);
+        var listed = (await Api(f).SessionsAsync("demo")).Single(s => s.Id == chat.SessionId);
+        Assert.True(listed.ConnectionLost);
+        Assert.True(listed.CanRetry);
+        var dropped = chat.Rows.Single(r => r.ShowsRetry);
+        Assert.Same(chat.Rows.Last(r => r.IsError), dropped);
+        var retrying = chat.RetryCommand.ExecuteAsync(null);
+        Assert.True(dropped.IsRetrying);
+        Assert.Equal(ChatRowViewModel.RetryingTitle, dropped.RetryTitle);
+        await retrying;
+        await EngineFixture.Until(() => chat.Items.Any(i => i.Role == "assistant" && i.Text.Contains("DROP the cache")) && !chat.Rows.Any(r => r.ShowsRetry || r.WaitsForConnection),
+            TimeSpan.FromSeconds(30), Why);
+        listed = (await Api(f).SessionsAsync("demo")).Single(s => s.Id == chat.SessionId);
+        Assert.False(listed.ConnectionLost);
+        Assert.False(listed.CanRetry);
+        Assert.NotEqual(NoticeKind.Problem, shell.Notices.Kind);
+        shell.Dispose();
+    }
+
+    [EngineFact]
     public async Task FactoryConfigRoundTrip()
     {
         await using var f = await StartAsync();
