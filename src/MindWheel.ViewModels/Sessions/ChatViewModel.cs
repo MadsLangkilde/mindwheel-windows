@@ -6,6 +6,7 @@ using MindWheel.Client.Json;
 using MindWheel.Client.Protocol;
 using MindWheel.Client.Structure;
 using MindWheel.ViewModels.Infrastructure;
+using MindWheel.ViewModels.Knowledge;
 
 namespace MindWheel.ViewModels.Sessions;
 
@@ -117,7 +118,7 @@ public sealed partial class BackgroundOptionViewModel(int index, string label) :
 /// strategy, test, archive…) live in the session header, never on the rows of a session list; Try Again sits under
 /// its last error.
 /// </summary>
-public sealed partial class ChatViewModel : PageViewModel
+public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
 {
     private readonly ChatLog _log = new();
     private bool _fetching;
@@ -307,6 +308,7 @@ public sealed partial class ChatViewModel : PageViewModel
     {
         Notify(nameof(NeedsYou), nameof(CanTakeBack), nameof(HasAsk), nameof(AskQuestion), nameof(QueuedText), nameof(IsIncognito),
             nameof(ShowsIncognitoSwitch), nameof(IncognitoCaption), nameof(ShowsIncognitoLine), nameof(PrOffer), nameof(HasPrOffer), nameof(PrOfferCleansUp),
+            nameof(ForeignFolder), nameof(HasForeignFolder), nameof(ForeignFolderText), nameof(HasFolderScope), nameof(AddToScopeText),
             nameof(IsArchived), nameof(HasArchiveAsk), nameof(HasTrustAsk), nameof(TrustAskTitle), nameof(TrustAskFolders), nameof(TrustAskCaption), nameof(LandingTitle), nameof(LandingDetail), nameof(FactoryLine), nameof(LimitLine), nameof(HasSuggestions), nameof(CanDismissQuestion),
             nameof(IsBackground), nameof(ShowsComposer), nameof(CanStopBackground), nameof(BackgroundText), nameof(BackgroundPrompt), nameof(HasBackgroundPrompt), nameof(ShowsBackgroundNote),
             nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail),
@@ -684,15 +686,26 @@ public sealed partial class ChatViewModel : PageViewModel
 
     // MARK: Suggestions, keeping, the pull request's outcome
 
+    public SuggestionNotes SuggestionNotes { get; } = new();
+
     [RelayCommand] private Task AddSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], true);
     [RelayCommand] private Task DismissSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], false);
     [RelayCommand] private Task AddAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), true);
+    [RelayCommand] private Task DismissAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), false);
 
+    /// <summary>One added with a note has Claude work the note in first, which takes a while.</summary>
     private async Task DecideSuggestionsAsync(IReadOnlyList<Suggestion> list, bool add)
     {
-        if (await Try(() => Api.InboxAsync(add, list.Select(s => s.Id).ToList()), add ? (list.Count == 1 ? "Added." : $"Added {list.Count}.") : null))
+        var note = add && list.Count == 1 ? SuggestionNotes.Get(list[0].Id) : "";
+        if (note.Length > 0) Services.Notices.Show($"Working your note into “{list[0].Title}” before adding it…", NoticeKind.Info);
+        var done = add ? (note.Length > 0 ? "Added with your note worked in." : list.Count == 1 ? "Added." : $"Added {list.Count}.") : null;
+        if (await Try(() => Api.InboxAsync(add, list.Select(s => s.Id).ToList(), note), done))
         {
-            foreach (var s in list) Suggestions.Remove(s);
+            foreach (var s in list)
+            {
+                Suggestions.Remove(s);
+                SuggestionNotes.Clear(s.Id);
+            }
             Notify(nameof(HasSuggestions), nameof(CanAddAllSuggestions));
         }
     }
@@ -846,6 +859,35 @@ public sealed partial class ChatViewModel : PageViewModel
     }
 
     [RelayCommand] private Task AllowAsync() => RunActionAsync("session.allow", Wire.Of(("id", SessionId)), reload: false);
+    /// <summary>The refusal isn't needed: it stops waiting on the user (it stays through replies otherwise).</summary>
+    [RelayCommand] private Task DismissDenialsAsync() => RunActionAsync("session.dismiss_denials", Wire.Of(("id", SessionId)), reload: false);
+
+    /// <summary>It works in a repository that isn't a project in MindWheel: the card offers to add it.</summary>
+    public string? ForeignFolder => _folderAnswered ? null : Session?.ForeignFolder;
+    public bool HasForeignFolder => ForeignFolder is not null;
+    public string ForeignFolderText => $"This session works in {ForeignFolder}, which isn't a project in MindWheel. Add it, so its sessions, knowledge and work show with your projects?";
+    /// <summary>The scope chosen in the window, to add it to as well; none when every project shows.</summary>
+    public Scope? FolderScope => Scope is { Length: > 0 } id ? Services.Hello?.Scopes.FirstOrDefault(s => s.Id == id) : null;
+    public bool HasFolderScope => FolderScope is not null;
+    public string AddToScopeText => $"Add to {FolderScope?.Title}";
+    private bool _folderAnswered;
+
+    [RelayCommand] private Task AddFolderAsync() => AnswerFolderAsync(Wire.Of(("id", SessionId), ("add", true)));
+    [RelayCommand] private Task AddFolderToScopeAsync() => AnswerFolderAsync(Wire.Of(("id", SessionId), ("add", true), ("include_in", FolderScope?.Id)));
+    [RelayCommand] private Task NotNowFolderAsync() => AnswerFolderAsync(Wire.Of(("id", SessionId), ("add", false)));
+    [RelayCommand] private Task NeverFolderAsync() => AnswerFolderAsync(Wire.Of(("id", SessionId), ("add", false), ("never", true)));
+
+    private async Task AnswerFolderAsync(System.Text.Json.Nodes.JsonObject p)
+    {
+        _folderAnswered = true;
+        Notify(nameof(ForeignFolder), nameof(HasForeignFolder));
+        var r = await RunActionAsync("session.folder", p, reload: false);
+        if (r?.Ok != true)
+        {
+            _folderAnswered = false;
+            Notify(nameof(ForeignFolder), nameof(HasForeignFolder));
+        }
+    }
     [RelayCommand] private Task MoveToBuildAsync() => RunActionAsync("session.to_build", Wire.Of(("id", SessionId)), reload: false);
 
     [RelayCommand]

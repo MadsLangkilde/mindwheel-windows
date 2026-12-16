@@ -173,6 +173,14 @@
                 <NumberBox Header="Remind me of meetings this many minutes before" Value="{x:Bind views:SetupTemplates.ToDouble(CalendarMinutes), Mode=OneWay}" ValueChanged="OnCalendarMinutes" Minimum="0" Maximum="120" SpinButtonPlacementMode="Compact" HorizontalAlignment="Left" />
                 <Button Content="Save general settings" Command="{x:Bind SaveGeneralCommand}" />
 
+                <StackPanel Spacing="6" Visibility="{x:Bind HasOutsideSources, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SectionHeader}" Text="Sessions Started Outside MindWheel" />
+                    <ToggleSwitch Header="From the terminal" IsOn="{x:Bind OutsideTerminal, Mode=TwoWay}" />
+                    <ToggleSwitch Header="From Claude desktop" IsOn="{x:Bind OutsideDesktop, Mode=TwoWay}" />
+                    <ToggleSwitch Header="From other apps (editor extensions and others)" IsOn="{x:Bind OutsideOther, Mode=TwoWay}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="Sessions started in a project's folder in the last two weeks show with that project's sessions in Build, to work on together or take over. Ones you ignore go under Ignored." />
+                </StackPanel>
+
                 <StackPanel Spacing="6" DataContext="{x:Bind Phones}">
                     <TextBlock Style="{StaticResource SectionHeader}" Text="Phones" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Phones.StatusTitle, Mode=OneWay}" />

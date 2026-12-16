@@ -16,7 +16,7 @@ public sealed record SessionRowItem(SessionInfo Session, int Indent, string Subt
 {
     public string Title => Session.Title;
     public bool NeedsYou => Session.NeedsYou;
-    /// <summary>Done and waiting to be archived or kept: marked "Needs you" on its row.</summary>
+    /// <summary>Done and waiting only to be archived or kept: marked "Can be archived" on its row.</summary>
     public bool OffersArchive => Session.OffersArchive && !Session.NeedsYou;
     public bool Busy => Session.Busy || Session.State == "working";
     /// <summary>The running shimmer: a green wave across the row while it works.</summary>
@@ -55,6 +55,11 @@ public abstract partial class SessionListViewModel : PageViewModel
 
     [ObservableProperty] private ChatViewModel? _chat;
     [ObservableProperty] private string? _selectedLink;
+
+    partial void OnChatChanged(ChatViewModel? value) => ChatShown();
+
+    /// <summary>A chat came on show, or went.</summary>
+    protected virtual void ChatShown() { }
 
     public override bool IsEmpty => HasLoaded && Groups.Count == 0;
 
@@ -140,10 +145,10 @@ public abstract partial class SessionListViewModel : PageViewModel
     }, titleOf: id => Groups.SelectMany(g => g.Rows).FirstOrDefault(r => r.Session.Id == id)?.Title);
     private SessionPanesViewModel? _panes;
 
-    protected static string Subtitle(SessionInfo s, DateTimeOffset now)
+    public static string Subtitle(SessionInfo s, DateTimeOffset now)
     {
         var parts = new List<string>();
-        var state = s.QuestionLeftBehind && s.State == "waiting" ? "" : SessionGroups.StateTitle(s.State);
+        var state = s.QuestionLeftBehind && s.State == "waiting" ? "" : s.OffersArchive && !s.NeedsYou ? "Can be archived" : SessionGroups.StateTitle(s.State);
         if (state.Length > 0) parts.Add(state);
         if (SessionGroups.OriginTitle(s.Origin) is { } o) parts.Add(o);
         if (s.UpdatedAt is { } at) parts.Add(Ago(now - at));
@@ -228,6 +233,72 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
         _archived = archived;
         _questions = questions;
         Recall();
+        if (CanStart) On("outside.changed", e => _ = LoadOutsideAsync());
+    }
+
+    /// <summary>Sessions started in a terminal, Claude desktop or another app in this scope's folders.</summary>
+    public ObservableCollection<OutsideRowItem> Outside { get; } = [];
+    /// <summary>Of those, the ones the user ignored: listed apart, under Ignored, to bring back.</summary>
+    public ObservableCollection<OutsideRowItem> Ignored { get; } = [];
+    public bool HasOutside => Outside.Count > 0;
+    public bool HasIgnored => Ignored.Count > 0;
+    public string OutsideHeader => $"Started outside MindWheel · {Outside.Count}";
+    public string IgnoredHeader => $"Ignored · {Ignored.Count}";
+
+    /// <summary>The outside session on show beside the list, instead of a chat.</summary>
+    [ObservableProperty] private OutsideSessionViewModel? _outsideDetail;
+    public bool HasDetail => Chat is not null || OutsideDetail is not null;
+    public bool ShowsOutside => OutsideDetail is not null && Chat is null;
+
+    partial void OnOutsideDetailChanged(OutsideSessionViewModel? value)
+    {
+        OnPropertyChanged(nameof(HasDetail));
+        OnPropertyChanged(nameof(ShowsOutside));
+    }
+
+    protected override void ChatShown()
+    {
+        if (Chat is not null) OutsideDetail = null;
+        OnPropertyChanged(nameof(HasDetail));
+        OnPropertyChanged(nameof(ShowsOutside));
+    }
+
+    /// <summary>A Mac from before outside sessions doesn't know <c>outside.list</c>: then there are none.</summary>
+    private async Task LoadOutsideAsync()
+    {
+        IReadOnlyList<OutsideSession> found;
+        try
+        {
+            var r = await Api.RunAsync("outside.list");
+            found = r.Ok ? OutsideSession.ParseList(r.Data) : [];
+        }
+        catch
+        {
+            found = [];
+        }
+        var now = Services.Time.GetUtcNow();
+        var mine = found.Where(o => string.IsNullOrEmpty(_scopeId) || o.Scope == _scopeId).ToList();
+        Replace(Outside, mine.Where(o => !o.Ignored).Select(o => OutsideRowItem.Of(o, now)).ToList());
+        Replace(Ignored, mine.Where(o => o.Ignored).Select(o => OutsideRowItem.Of(o, now)).ToList());
+        OnPropertyChanged(nameof(HasOutside));
+        OnPropertyChanged(nameof(HasIgnored));
+        OnPropertyChanged(nameof(OutsideHeader));
+        OnPropertyChanged(nameof(IgnoredHeader));
+    }
+
+    [RelayCommand]
+    private async Task OpenOutsideAsync(OutsideRowItem row)
+    {
+        SelectedId = "outside:" + row.Session.Id;
+        Chat = null;
+        OutsideDetail?.Dispose();
+        OutsideDetail = new OutsideSessionViewModel(Services, row.Session, opened: s =>
+        {
+            OutsideDetail = null;
+            Open(s);
+            _ = LoadAsync();
+        }, changed: () => _ = LoadOutsideAsync());
+        await OutsideDetail.LoadAsync();
     }
 
     protected override string MemoryKey => $"sessions.build|{_scopeId}|{_archived}|{_questions}";
@@ -262,6 +333,7 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
             : _questions ? SessionGroups.BuildQuestions(all).Select(s => new SessionRow(s)).ToList()
             : SessionGroups.BuildRows(all, _scopeId ?? "");
         ShowGroups(rows.Count == 0 ? [] : [new SessionGroupItem(_scopeId ?? "-", Title, rows.Select(r => new SessionRowItem(r.Session, r.Indent, Subtitle(r.Session, now))).ToList(), false)]);
+        if (CanStart) await LoadOutsideAsync();
     }
 
     [RelayCommand]

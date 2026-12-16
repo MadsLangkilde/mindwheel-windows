@@ -52,6 +52,14 @@ public sealed partial class SessionTemplates : ResourceDictionary
         : active ? (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]
         : new SolidColorBrush(Colors.Transparent);
 
+    /// <summary>An outside session's line: the user's on the subtle card colour, Claude's on none.</summary>
+    public static Brush OutsideLineBrush(bool user) =>
+        user ? (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"] : new SolidColorBrush(Colors.Transparent);
+
+    /// <summary>A tool call in an outside session's conversation reads quieter than what was said.</summary>
+    public static Brush OutsideLineForeground(bool tool) =>
+        (Brush)Application.Current.Resources[tool ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush"];
+
     /// <summary>A background session's note: in the caution colour while it waits for the user in Claude Code.</summary>
     public static Brush BackgroundNoteBrush(bool blocked) =>
         (Brush)Application.Current.Resources[blocked ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"];
@@ -73,6 +81,9 @@ public sealed partial class SessionTemplates : ResourceDictionary
     };
 
     private void OnCommand(object sender, RoutedEventArgs e) => PageCommands.Run(sender);
+
+    /// <summary>A suggestion's note box: the note goes to the page that adds it.</summary>
+    private void OnSuggestionNote(object sender, TextChangedEventArgs e) => SuggestionNoteBox.Changed(sender);
 
     /// <summary>A session row's context menu: Open Beside, Open Below (flyout items sit outside the row's tree).</summary>
     private void OnRowMenu(object sender, RoutedEventArgs e)

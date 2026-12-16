@@ -153,7 +153,10 @@
                 <StackPanel Spacing="4" Visibility="{x:Bind HasDenials, Mode=OneWay}">
                     <TextBlock Style="{StaticResource Body}" Text="Claude wasn't allowed to run:" />
                     <TextBlock Style="{StaticResource Secondary}" FontFamily="Consolas" Text="{x:Bind views:Ui.Lines(Denials), Mode=OneWay}" />
-                    <Button Content="Allow for That Session" Command="{x:Bind AllowCommand}" />
+                    <controls:WrapPanel>
+                        <Button Content="Allow for That Session" Command="{x:Bind AllowCommand}" />
+                        <Button Content="Dismiss" Command="{x:Bind DismissDenialsCommand}" ToolTipService.ToolTip="It isn't needed; stop asking. Nothing is said to Claude." />
+                    </controls:WrapPanel>
                 </StackPanel>
                 <!-- Its choices: side by side, wrapping whole buttons, where the panel runs the whole width; stacked full width on the right side. -->
                 <ItemsRepeater ItemsSource="{x:Bind Choices}" Layout="{StaticResource ChipWrapLayout}" Visibility="{x:Bind ChoicesInRow, Mode=OneWay}">
@@ -437,7 +440,23 @@
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
-                                <Button Content="Allow for That Session" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AllowCommand}" />
+                                <controls:WrapPanel>
+                                    <Button Content="Allow for That Session" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AllowCommand}" />
+                                    <Button Content="Dismiss" Command="{x:Bind DismissDenialsCommand}" ToolTipService.ToolTip="It isn't needed; stop asking. Nothing is said to Claude." />
+                                </controls:WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- It works in a repository that isn't a project: add it, also to the chosen scope, or not. -->
+                        <Border Style="{StaticResource Card}" Visibility="{x:Bind HasForeignFolder, Mode=OneWay}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind ForeignFolderText, Mode=OneWay}" />
+                                <controls:WrapPanel>
+                                    <Button Content="Add as a Project" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AddFolderCommand}" />
+                                    <Button Content="{x:Bind AddToScopeText, Mode=OneWay}" Command="{x:Bind AddFolderToScopeCommand}" Visibility="{x:Bind HasFolderScope, Mode=OneWay}" />
+                                    <Button Content="Not Now" Command="{x:Bind NotNowFolderCommand}" />
+                                    <Button Content="Never for This Folder" Command="{x:Bind NeverFolderCommand}" />
+                                </controls:WrapPanel>
                             </StackPanel>
                         </Border>
 
@@ -451,6 +470,7 @@
                                             <StackPanel Spacing="2" Margin="0,0,0,8">
                                                 <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
                                                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.SuggestionLine(Section, Summary)}" />
+                                                <TextBox PlaceholderText="Note to work in when adding (optional)" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140" Tag="{x:Bind Id}" TextChanged="OnSuggestionNote" />
                                                 <controls:WrapPanel>
                                                     <Button Content="Add" Tag="AddSuggestion" Click="OnCommand" />
                                                     <Button Content="Dismiss" Tag="DismissSuggestion" Click="OnCommand" />
@@ -459,7 +479,10 @@
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
-                                <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}" />
+                                <controls:WrapPanel Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}">
+                                    <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" />
+                                    <Button Content="Dismiss All" Command="{x:Bind DismissAllSuggestionsCommand}" />
+                                </controls:WrapPanel>
                             </StackPanel>
                         </Border>
 
@@ -679,7 +702,7 @@
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Subtitle}" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind WaitsFor}" Visibility="{x:Bind views:Ui.VisibleText(WaitsFor)}" />
                     <controls:WrapPanel>
-                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind OffersArchive}" ToolTipService.ToolTip="Its work is done: open it to archive it or keep it"><TextBlock Style="{StaticResource ChipText}" Text="Needs you" /></Border>
+                        <Border Style="{StaticResource Chip}" Visibility="{x:Bind OffersArchive}" ToolTipService.ToolTip="Its work is done: open it to archive it or keep it"><TextBlock Style="{StaticResource ChipText}" Text="Can be archived" /></Border>
                         <Border Style="{StaticResource Chip}" Visibility="{x:Bind Incognito}"><TextBlock Style="{StaticResource ChipText}" Text="Incognito" /></Border>
                         <Border Style="{StaticResource Chip}" Visibility="{x:Bind views:Ui.VisibleText(LimitText)}"><TextBlock Style="{StaticResource ChipText}" Text="{x:Bind LimitText}" /></Border>
                         <Border Style="{StaticResource Chip}" Visibility="{x:Bind views:Ui.VisibleText(LandingTitle)}" ToolTipService.ToolTip="{x:Bind LandingDetail}"><TextBlock Style="{StaticResource ChipText}" Text="{x:Bind LandingTitle}" /></Border>
@@ -769,8 +792,74 @@
     </DataTemplate>
 
     <!-- ============ Build → a scope's sessions, or the archive ============ -->
+    <!-- A session started outside MindWheel: where it was started and when it was last active. -->
+    <DataTemplate x:Key="OutsideRowTemplate" x:DataType="sessions:OutsideRowItem">
+        <Button Tag="OpenOutside" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="8,8"
+                ToolTipService.ToolTip="Started outside MindWheel. Open it to read it, work on it together, or take it over.">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Subtitle}" />
+                </StackPanel>
+            </Grid>
+        </Button>
+    </DataTemplate>
+
+    <!-- An outside session opened: what was said, Work on It Together, Take It Over, Ignore, and a reply box that works on it together. -->
+    <DataTemplate x:Key="OutsideSessionTemplate" x:DataType="sessions:OutsideSessionViewModel">
+        <Grid RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="6">
+                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Caption, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                <controls:WrapPanel>
+                    <Button Content="Work on It Together" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind TogetherCommand}" IsEnabled="{x:Bind views:Ui.Not(IsWorking), Mode=OneWay}" />
+                    <Button Content="Take It Over" Command="{x:Bind TakeOverCommand}" IsEnabled="{x:Bind views:Ui.Not(IsWorking), Mode=OneWay}" />
+                    <Button Content="Ignore" Command="{x:Bind IgnoreCommand}" Visibility="{x:Bind IsShown, Mode=OneWay}" ToolTipService.ToolTip="Move it under Ignored, where you can bring it back" />
+                    <Button Content="Show Again" Command="{x:Bind ShowAgainCommand}" Visibility="{x:Bind IsIgnored, Mode=OneWay}" ToolTipService.ToolTip="Show it with the project's sessions again" />
+                    <ProgressRing IsActive="{x:Bind IsWorking, Mode=OneWay}" Width="16" Height="16" />
+                </controls:WrapPanel>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Explanation, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind ActiveWarning, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(ActiveWarning), Mode=OneWay}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+                <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                <ItemsRepeater ItemsSource="{x:Bind Lines}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="proto:OutsideLine">
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,6"
+                                    Background="{x:Bind views:SessionTemplates.OutsideLineBrush(IsUser)}">
+                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" IsTextSelectionEnabled="True"
+                                           Foreground="{x:Bind views:SessionTemplates.OutsideLineForeground(IsTool)}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
+            <Grid Grid.Row="2" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox PlaceholderText="Write to it here to work on it together…" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200"
+                         Text="{x:Bind Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendCommand}" IsEnabled="{x:Bind CanSend, Mode=OneWay}" VerticalAlignment="Bottom" />
+            </Grid>
+        </Grid>
+    </DataTemplate>
+
     <DataTemplate x:Key="Page.BuildSessionsViewModel" x:DataType="sessions:BuildSessionsViewModel">
-        <controls:AdaptiveSplit Margin="{StaticResource PageMargin}" ListWidth="360" IsDetailShown="{x:Bind views:Ui.Has(Chat), Mode=OneWay}">
+        <controls:AdaptiveSplit Margin="{StaticResource PageMargin}" ListWidth="360" IsDetailShown="{x:Bind HasDetail, Mode=OneWay}">
             <Grid RowSpacing="6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -793,10 +882,26 @@
                     <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
                 </StackPanel>
                 <ScrollViewer Grid.Row="2" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsRepeater ItemsSource="{x:Bind Groups}" ItemTemplate="{StaticResource SessionGroupTemplate}" />
+                    <StackPanel>
+                        <ItemsRepeater ItemsSource="{x:Bind Groups}" ItemTemplate="{StaticResource SessionGroupTemplate}" />
+                        <StackPanel Visibility="{x:Bind HasOutside, Mode=OneWay}">
+                            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,16,0,10" Text="{x:Bind OutsideHeader, Mode=OneWay}" />
+                            <ItemsRepeater ItemsSource="{x:Bind Outside}" ItemTemplate="{StaticResource OutsideRowTemplate}" />
+                        </StackPanel>
+                        <Expander Header="{x:Bind IgnoredHeader, Mode=OneWay}" Visibility="{x:Bind HasIgnored, Mode=OneWay}" Margin="0,16,0,0"
+                                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                  ToolTipService.ToolTip="Sessions started in a terminal, Claude desktop or another app that you chose to ignore">
+                            <ItemsRepeater ItemsSource="{x:Bind Ignored}" ItemTemplate="{StaticResource OutsideRowTemplate}" />
+                        </Expander>
+                    </StackPanel>
                 </ScrollViewer>
             </Grid>
-            <ContentControl Content="{x:Bind}" ContentTemplate="{StaticResource SessionDetailTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <Grid>
+                <ContentControl Content="{x:Bind}" ContentTemplate="{StaticResource SessionDetailTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                Visibility="{x:Bind views:Ui.Collapsed(ShowsOutside), Mode=OneWay}" />
+                <ContentControl Content="{x:Bind OutsideDetail, Mode=OneWay}" ContentTemplate="{StaticResource OutsideSessionTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                Visibility="{x:Bind ShowsOutside, Mode=OneWay}" />
+            </Grid>
         </controls:AdaptiveSplit>
     </DataTemplate>
 

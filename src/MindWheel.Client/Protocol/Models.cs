@@ -87,6 +87,10 @@ public sealed record SessionInfo(
     public bool OffersArchive { get; init; }
     /// <summary>Started from Ask MindWheel: a question, not work.</summary>
     public bool Ask { get; init; }
+    /// <summary>A repository it works in that isn't a project in MindWheel (<c>foreignFolder</c>): offer to add it.</summary>
+    public string? ForeignFolder { get; init; }
+    /// <summary>together or takeOver: it carries on a session started outside MindWheel.</summary>
+    public string? Carry { get; init; }
     /// <summary>Messages waiting for the turn running now.</summary>
     public int Queued { get; init; }
     /// <summary>The user's last message can still be taken back (<c>session.cancelMessage</c>): queued, or sent and not started on.</summary>
@@ -126,6 +130,8 @@ public sealed record SessionInfo(
         AsksArchive = o.Bool("asksArchive") == true,
         OffersArchive = o.Bool("offersArchive") == true,
         Ask = o.Bool("ask") == true,
+        ForeignFolder = o.Str("foreignFolder"),
+        Carry = o.Str("carry"),
         Queued = o.Int("queued") ?? 0,
         CanTakeBack = o.Bool("canTakeBack") == true,
         Keeping = o.Str("keeping"),

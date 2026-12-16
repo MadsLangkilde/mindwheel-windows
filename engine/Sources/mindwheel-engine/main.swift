@@ -26,4 +26,6 @@ MainActor.assumeIsolated {
     Hold.host = host
 }
 
-dispatchMain()
+// The main run loop, not dispatchMain(): that drains the main queue on worker threads, where the engine's
+// main-actor callbacks (file watchers, timers) trap.
+while true { RunLoop.main.run() }

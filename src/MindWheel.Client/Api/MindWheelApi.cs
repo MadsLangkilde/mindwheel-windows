@@ -35,8 +35,9 @@ public sealed partial class MindWheelApi(IRpc rpc, ActionRunner actions)
     public async Task<string> NewEntryAsync(string? scope, string section, string title, string? summary = null, IReadOnlyList<string>? tags = null, JsonObject? fields = null, string? body = null, CancellationToken ct = default) =>
         (await Call("entry.new", Wire.Of(("scope", scope), ("section", section), ("title", title), ("summary", summary), ("tags", tags), ("fields", fields), ("body", body)), ct)).Text("id") ?? "";
 
-    public Task<JsonObject> InboxAsync(bool approve, IReadOnlyList<string> ids, CancellationToken ct = default) =>
-        Call(approve ? "inbox.approve" : "inbox.reject", Wire.Of(("ids", ids)), ct);
+    /// <summary>A <paramref name="note"/> on adding has Claude work it into the suggestion first (one id).</summary>
+    public Task<JsonObject> InboxAsync(bool approve, IReadOnlyList<string> ids, string? note = null, CancellationToken ct = default) =>
+        Call(approve ? "inbox.approve" : "inbox.reject", Wire.Of(("ids", ids), ("note", string.IsNullOrWhiteSpace(note) ? null : note)), ct);
 
     public async Task<IReadOnlyList<EntrySummary>> ProposedFactsAsync(string? scope, CancellationToken ct = default) =>
         EntrySummary.List(await Call("facts.proposed", Wire.Of(("scope", scope)), ct));

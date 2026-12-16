@@ -233,7 +233,7 @@ public partial class EntryListViewModel : PageViewModel
 }
 
 /// <summary>One entry: its front matter, body (Markdown) and tags; editing saves only what changed.</summary>
-public sealed partial class EntryDetailViewModel : PageViewModel
+public sealed partial class EntryDetailViewModel : PageViewModel, IHasSuggestionNotes
 {
     private EntryDetail? _loaded;
 
@@ -261,14 +261,24 @@ public sealed partial class EntryDetailViewModel : PageViewModel
     public bool HasSuggestions => Suggestions.Count > 0;
     public bool CanAddAllSuggestions => Suggestions.Count > 1;
 
+    public SuggestionNotes SuggestionNotes { get; } = new();
+
     [RelayCommand] private Task AddSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], true);
     [RelayCommand] private Task DismissSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], false);
     [RelayCommand] private Task AddAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), true);
+    [RelayCommand] private Task DismissAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), false);
 
     private async Task DecideSuggestionsAsync(IReadOnlyList<Suggestion> list, bool add)
     {
-        if (!await Try(() => Api.InboxAsync(add, list.Select(x => x.Id).ToList()), add ? (list.Count == 1 ? "Added." : $"Added {list.Count}.") : null)) return;
-        foreach (var x in list) Suggestions.Remove(x);
+        var note = add && list.Count == 1 ? SuggestionNotes.Get(list[0].Id) : "";
+        if (note.Length > 0) Services.Notices.Show($"Working your note into “{list[0].Title}” before adding it…", NoticeKind.Info);
+        var done = add ? (note.Length > 0 ? "Added with your note worked in." : list.Count == 1 ? "Added." : $"Added {list.Count}.") : null;
+        if (!await Try(() => Api.InboxAsync(add, list.Select(x => x.Id).ToList(), note), done)) return;
+        foreach (var x in list)
+        {
+            Suggestions.Remove(x);
+            SuggestionNotes.Clear(x.Id);
+        }
         OnPropertyChanged(nameof(HasSuggestions));
         OnPropertyChanged(nameof(CanAddAllSuggestions));
     }

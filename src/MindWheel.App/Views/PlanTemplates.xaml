@@ -117,6 +117,7 @@
                                     <StackPanel Spacing="2" Margin="0,0,0,8">
                                         <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
                                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Summary}" Visibility="{x:Bind views:Ui.VisibleText(Summary)}" />
+                                        <TextBox PlaceholderText="Note to work in when adding (optional)" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140" Tag="{x:Bind Id}" TextChanged="OnSuggestionNote" />
                                         <controls:WrapPanel>
                                             <Button Content="Add" Tag="AddSuggestion" Click="OnCommand" />
                                             <Button Content="Dismiss" Tag="DismissSuggestion" Click="OnCommand" />
@@ -125,7 +126,10 @@
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
-                        <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}" />
+                        <controls:WrapPanel Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}">
+                            <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" />
+                            <Button Content="Dismiss All" Command="{x:Bind DismissAllSuggestionsCommand}" />
+                        </controls:WrapPanel>
                     </StackPanel>
                 </Border>
                 <TextBox AcceptsReturn="True" TextWrapping="Wrap" MinHeight="240" FontFamily="Cascadia Mono, Consolas"

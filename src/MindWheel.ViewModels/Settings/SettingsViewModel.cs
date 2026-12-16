@@ -75,6 +75,47 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string _appearance = "system";
     [ObservableProperty] private string _openInMode = "";
     [ObservableProperty] private bool _morning;
+
+    /// <summary>Which places' sessions show in Build beside MindWheel's own (<c>outside.source</c>); saved at once.</summary>
+    [ObservableProperty] private bool _outsideTerminal = true;
+    [ObservableProperty] private bool _outsideDesktop = true;
+    [ObservableProperty] private bool _outsideOther;
+    /// <summary>The engine knows outside sessions (<c>outside.list</c> answered).</summary>
+    [ObservableProperty] private bool _hasOutsideSources;
+    private bool _loadingSources;
+
+    partial void OnOutsideTerminalChanged(bool value) => SetSource("terminal", value);
+    partial void OnOutsideDesktopChanged(bool value) => SetSource("desktop", value);
+    partial void OnOutsideOtherChanged(bool value) => SetSource("other", value);
+
+    private void SetSource(string origin, bool shown)
+    {
+        if (_loadingSources) return;
+        _ = RunActionAsync("outside.source", Wire.Of(("origin", origin), ("shown", shown)), reload: false);
+    }
+
+    private async Task LoadOutsideSourcesAsync()
+    {
+        try
+        {
+            var r = await Api.RunAsync("outside.list");
+            if (!r.Ok) return;
+            var on = r.Data.Strings("sources");
+            _loadingSources = true;
+            OutsideTerminal = on.Contains("terminal");
+            OutsideDesktop = on.Contains("desktop");
+            OutsideOther = on.Contains("other");
+            HasOutsideSources = true;
+        }
+        catch (Exception)
+        {
+            // An engine from before outside sessions: the switches stay hidden.
+        }
+        finally
+        {
+            _loadingSources = false;
+        }
+    }
     [ObservableProperty] private int _calendarMinutes = 15;
     [ObservableProperty] private bool _remoteEnabled;
     [ObservableProperty] private int _remotePort = 7878;
@@ -130,6 +171,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             // An engine without settings.get keeps the defaults.
         }
+        await LoadOutsideSourcesAsync();
         OnPropertyChanged(string.Empty);
         await Phones.LoadAsync();
     }

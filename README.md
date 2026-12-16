@@ -27,12 +27,12 @@ mindwheel-engine.exe  ◄── ws://127.0.0.1:<port>, token from engine.json �
 Solution files: `MindWheel.slnx` (everything; Windows), `MindWheel.Portable.slnf` (the portable layers and tests; any OS),
 `MindWheel.WindowsCheck.slnf` (portable layers plus `Platform.Windows`, compiled off Windows as a check).
 
-## What is verified on macOS (2026-12-10, .NET SDK 11.0.100)
+## What is verified on macOS (2026-12-16, .NET SDK 11.0.100)
 
-- `dotnet test MindWheel.Portable.slnf`: **195 tests pass** (104 client, 91 view models); the 25 integration tests skip
+- `dotnet test MindWheel.Portable.slnf`: **272 tests pass** (122 client, 150 view models); the 27 integration tests skip
   unless `MINDWHEEL_ENGINE` is set. The net10.0 test projects run on the .NET 11 runtime through `RollForward=Major`.
-- **Against the real engine** (`engine/`, built with `swift build` from kb `core/` as of 2026-12-10):
-  `MINDWHEEL_ENGINE=<path to mindwheel-engine> dotnet test tests/MindWheel.Integration.Tests` passes **25 of 25**. Each
+- **Against the real engine** (`engine/`, built with `swift build` from kb `core/` as of 2026-12-16):
+  `MINDWHEEL_ENGINE=<path to mindwheel-engine> dotnet test tests/MindWheel.Integration.Tests` passes **27 of 27**. Each
   test starts the engine with the shell's own locator on a throwaway knowledge base, data folder and **home folder**
   (`HOME`, `CFFIXED_USER_HOME`), with `--plugin` pointing at the kb repository next to this one (`MINDWHEEL_PLUGIN`
   overrides). The isolated home holds a **stub `claude`** (`tests/MindWheel.Integration.Tests/Stub/claude`:

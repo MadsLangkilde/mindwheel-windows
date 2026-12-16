@@ -245,7 +245,8 @@ public sealed partial class NeedsYouViewModel : PageViewModel
     protected override async Task LoadCoreAsync()
     {
         var all = await Api.SessionsAsync(null);
-        var waiting = all.Where(s => s.NeedsYou && !s.IsLink).OrderByDescending(s => s.Updated).ToList();
+        // Ones that only wait to be archived are listed too, with their Archive and Keep It Open, but not counted.
+        var waiting = all.Where(s => (s.NeedsYou || (s.OffersArchive && s.State == "waiting" && !s.Archived)) && !s.IsLink).OrderByDescending(s => s.Updated).ToList();
         var cards = waiting.Select(s => new NeedsYouCardViewModel(Services, s, LoadAsync)).ToList();
         Replace(Cards, cards);
         Replace(Done, all.Where(s => s.PrOutcome is { Asks: true }).Select(s => new DoneCardViewModel(Services, s, s.PrOutcome!, LoadAsync)));
