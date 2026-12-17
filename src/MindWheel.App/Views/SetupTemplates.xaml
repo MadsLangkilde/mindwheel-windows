@@ -533,7 +533,7 @@
         <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="{StaticResource PageMargin}" Spacing="6" MaxWidth="760" HorizontalAlignment="Left">
                 <TextBlock Style="{StaticResource PageTitle}" Text="MindWheels" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Explanation}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:InstancesViewModel.Explanation}" />
                 <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
                 <ItemsRepeater ItemsSource="{x:Bind Instances}">
                     <ItemsRepeater.ItemTemplate>
@@ -549,7 +549,7 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
                 <TextBlock Style="{StaticResource SectionHeader}" Text="A new MindWheel" />
-                <TextBox Header="Name" PlaceholderText="{x:Bind NamePlaceholder}" Text="{x:Bind NewName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox Header="Name" PlaceholderText="{x:Bind settings:InstancesViewModel.NamePlaceholder}" Text="{x:Bind NewName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 <controls:WrapPanel>
                     <TextBox Header="Folder" Text="{x:Bind NewPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MinWidth="260" />
                     <Button Content="Choose…" Command="{x:Bind PickFolderCommand}" VerticalAlignment="Bottom" />
@@ -578,7 +578,7 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
-                <CheckBox Content="{x:Bind ApplyExistingText}" IsChecked="{x:Bind ApplyExisting, Mode=TwoWay}" />
+                <CheckBox Content="{x:Bind settings:SharingViewModel.ApplyExistingText}" IsChecked="{x:Bind ApplyExisting, Mode=TwoWay}" />
                 <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SaveCommand}" />
             </StackPanel>
         </ScrollViewer>

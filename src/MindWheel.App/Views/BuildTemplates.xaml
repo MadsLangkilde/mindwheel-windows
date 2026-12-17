@@ -339,7 +339,7 @@
         <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="{StaticResource PageMargin}" Spacing="8" MaxWidth="760" HorizontalAlignment="Stretch">
                 <TextBlock Style="{StaticResource PageTitle}" Text="New Tasks" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Intro}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind build:NewTasksViewModel.Intro}" />
                 <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
 
                 <TextBlock Style="{StaticResource SectionHeader}" Text="Project" />
@@ -353,7 +353,7 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
 
-                <TextBox Header="Tasks, one per line" PlaceholderText="{x:Bind Placeholder}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96"
+                <TextBox Header="Tasks, one per line" PlaceholderText="{x:Bind build:NewTasksViewModel.Placeholder}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96"
                          Text="{x:Bind Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 <TextBox Header="Description (optional)" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"
                          Text="{x:Bind Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind ShowsDescription, Mode=OneWay}" />
@@ -378,8 +378,8 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind NoFactories}" Visibility="{x:Bind HasNoFactories, Mode=OneWay}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind QueueNote}" Visibility="{x:Bind ShowsQueueNote, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind build:NewTasksViewModel.NoFactories}" Visibility="{x:Bind HasNoFactories, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind build:NewTasksViewModel.QueueNote}" Visibility="{x:Bind ShowsQueueNote, Mode=OneWay}" />
                 <CheckBox IsChecked="{x:Bind Start, Mode=TwoWay}" Visibility="{x:Bind ShowsStart, Mode=OneWay}">
                     <TextBlock Text="{x:Bind StartTitle, Mode=OneWay}" TextWrapping="Wrap" />
                 </CheckBox>
@@ -588,7 +588,7 @@
                     <Button Content="Remove" Tag="Remove" Click="OnCommand" />
                 </controls:WrapPanel>
                 <StackPanel Spacing="4" Visibility="{x:Bind IsFixing, Mode=OneWay}">
-                    <TextBox PlaceholderText="{x:Bind FixPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind FixText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox PlaceholderText="{x:Bind build:DeliveryRow.FixPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind FixText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <controls:WrapPanel>
                         <Button Content="Fix in Its Session" Style="{StaticResource AccentButtonStyle}" Tag="Fix" Click="OnCommand" />
                         <Button Content="Fix in a New Session" Tag="FixInNewSession" Click="OnCommand" />
@@ -603,7 +603,7 @@
         <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="{StaticResource PageMargin}" Spacing="6">
                 <TextBlock Style="{StaticResource PageTitle}" Text="Testing" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Intro}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind build:TestViewModel.Intro}" />
                 <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Note, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Note), Mode=OneWay}" />
                 <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
@@ -728,7 +728,7 @@
                 </ItemsRepeater>
 
                 <TextBlock Style="{StaticResource SectionHeader}" Text="Troubleshooting" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind TroubleshootingText}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind build:TestViewModel.TroubleshootingText}" />
                 <controls:WrapPanel>
                     <Button Content="Fix Testing" Command="{x:Bind RepairCommand}" Visibility="{x:Bind CanRepair}" />
                     <Button Content="Restart MindWheel" Command="{x:Bind RestartMindWheelCommand}" />

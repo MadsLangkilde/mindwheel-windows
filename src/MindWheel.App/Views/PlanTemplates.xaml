@@ -93,7 +93,7 @@
                                         <x:Boolean>True</x:Boolean>
                                     </MenuFlyoutItem.CommandParameter>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="{x:Bind PrivateOption}" Command="{x:Bind SetSharedCommand}">
+                                <MenuFlyoutItem Text="{x:Bind kb:EntryDetailViewModel.PrivateOption}" Command="{x:Bind SetSharedCommand}">
                                     <MenuFlyoutItem.CommandParameter>
                                         <x:Boolean>False</x:Boolean>
                                     </MenuFlyoutItem.CommandParameter>
@@ -525,7 +525,7 @@
     <!-- ============ Meeting notes: every meeting's notes and summary, by kind and by date ============ -->
     <DataTemplate x:Key="MeetingNotesTemplate" x:DataType="plan:MeetingNotesViewModel">
         <StackPanel Spacing="6">
-            <AutoSuggestBox PlaceholderText="{x:Bind SearchPlaceholder}" QueryIcon="Find" Text="{x:Bind Query, Mode=TwoWay}" QuerySubmitted="OnSearch" />
+            <AutoSuggestBox PlaceholderText="{x:Bind plan:MeetingNotesViewModel.SearchPlaceholder}" QueryIcon="Find" Text="{x:Bind Query, Mode=TwoWay}" QuerySubmitted="OnSearch" />
             <ItemsRepeater ItemsSource="{x:Bind Kinds}" Layout="{StaticResource ChipWrapLayout}">
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="plan:MeetingKindPill">
@@ -552,9 +552,9 @@
             <Border Style="{StaticResource Card}" Visibility="{x:Bind IsEditing, Mode=OneWay}">
                 <StackPanel Spacing="6">
                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Editing.Title, Mode=OneWay}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind EditorHint}" />
-                    <TextBox Header="{x:Bind SummaryCaption}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" Text="{x:Bind EditSummary, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBox Header="{x:Bind NotesCaption}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="160" Text="{x:Bind EditNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind plan:MeetingNotesViewModel.EditorHint}" />
+                    <TextBox Header="{x:Bind plan:MeetingNotesViewModel.SummaryCaption}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" Text="{x:Bind EditSummary, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox Header="{x:Bind plan:MeetingNotesViewModel.NotesCaption}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="160" Text="{x:Bind EditNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <controls:WrapPanel>
                         <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SaveEditCommand}" />
                         <Button Content="Cancel" Command="{x:Bind CancelEditCommand}" />
