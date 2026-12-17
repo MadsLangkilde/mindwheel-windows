@@ -169,6 +169,20 @@ public class ShellTests
     }
 
     [Fact]
+    public void AToastAboutPullRequestsOpensThem()
+    {
+        var (shell, _, _, conn) = Make();
+        conn.Connect(Hello);
+        var fronted = 0;
+        shell.BringToFront += () => fronted++;
+        shell.ToastClicked("prs");
+        Assert.IsType<PullRequestsViewModel>(shell.Page);
+        Assert.Equal(1, fronted);
+        shell.ToastClicked("factory:shop-factory");
+        Assert.IsType<FactoriesViewModel>(shell.Page);
+    }
+
+    [Fact]
     public void OpensOnboardingOnTheFirstRun()
     {
         var (shell, _, _, conn) = Make(onboarded: false);

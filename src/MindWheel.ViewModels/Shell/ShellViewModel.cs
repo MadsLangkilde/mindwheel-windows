@@ -615,6 +615,7 @@ public static class PageFactory
         "skills" => new SkillsSettingsViewModel(services),
         "instances" => new InstancesViewModel(services),
         "sharing" => new SharingViewModel(services),
+        "workItemStates" => new TrackerRulesViewModel(services),
         "network" => new NetworkViewModel(services),
         "reminders" => new RemindersViewModel(services),
         "goals" => new GoalsViewModel(services),

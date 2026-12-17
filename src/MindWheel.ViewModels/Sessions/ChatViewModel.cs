@@ -209,6 +209,18 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     public string TrustAskCaption => Session?.TrustAsk?.Caption ?? "";
     public const string TrustNeedsNewerMac = "Update MindWheel on the Mac to answer this here.";
 
+    /// <summary>It asks whether to move its work item on the board: a card above the conversation (<c>session.tracker</c>).</summary>
+    public TrackerAskViewModel? TrackerAsk { get; private set; }
+    public bool HasTrackerAsk => TrackerAsk is not null;
+
+    private void UpdateTrackerAsk()
+    {
+        var ask = Session?.Archived == true ? null : Session?.TrackerAsk;
+        if (ask?.Key == TrackerAsk?.Ask.Key && ask?.Current == TrackerAsk?.Ask.Current) return;
+        TrackerAsk = ask is null ? null : new TrackerAskViewModel(Services, SessionId, ask, () => LoadAsync());
+        Notify(nameof(TrackerAsk), nameof(HasTrackerAsk));
+    }
+
     public bool HasAsk => Session?.Asks is not null;
     public string AskQuestion => Session?.Asks?.Question ?? "";
 
@@ -241,6 +253,47 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     public string? PrUrl => Session?.PrUrl;
     public bool HasPrUrl => PrUrl is not null;
     [RelayCommand] private void OpenPullRequest() { if (PrUrl is { } url) Services.Navigator.OpenUrl(url); }
+
+    /// <summary>"Comments (n)" in the header while its pull request has open threads; its comments shown above the conversation.</summary>
+    public SessionCommentsViewModel? Comments { get; private set; }
+    public bool HasComments => Comments?.IsShown == true;
+    public bool ShowsComments => Comments?.IsOpen == true;
+
+    private void UpdateComments()
+    {
+        if (Session is not { } s || !SessionCommentsViewModel.Applies(s))
+        {
+            SetComments(null);
+            return;
+        }
+        if (Comments is { } c)
+        {
+            c.Update(s);
+            return;
+        }
+        var comments = new SessionCommentsViewModel(Services, s);
+        SetComments(comments);
+        _ = comments.LoadAsync();
+    }
+
+    private void SetComments(SessionCommentsViewModel? comments)
+    {
+        if (ReferenceEquals(Comments, comments)) return;
+        if (Comments is { } old)
+        {
+            old.PropertyChanged -= OnCommentsPropertyChanged;
+            old.Dispose();
+        }
+        Comments = comments;
+        if (comments is not null) comments.PropertyChanged += OnCommentsPropertyChanged;
+        Notify(nameof(Comments), nameof(HasComments), nameof(ShowsComments));
+    }
+
+    private void OnCommentsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SessionCommentsViewModel.IsShown) or nameof(SessionCommentsViewModel.Pr)) OnPropertyChanged(nameof(HasComments));
+        if (e.PropertyName == nameof(SessionCommentsViewModel.IsOpen)) OnPropertyChanged(nameof(ShowsComments));
+    }
 
     public bool IsArchived => Session?.Archived == true;
     public string? LandingTitle => Session?.Landing?.Title is { Length: > 0 } t ? t : null;
@@ -326,6 +379,8 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
         UpdateBackgroundOptions();
         UpdateWaiting();
         UpdateProgress();
+        UpdateTrackerAsk();
+        UpdateComments();
     }
 
     private void UpdateWaiting()
@@ -869,6 +924,8 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     }
 
     [RelayCommand] private Task AllowAsync() => RunActionAsync("session.allow", Wire.Of(("id", SessionId)), reload: false);
+    /// <summary>Allows it in this session and every session from now on (<c>session.allow_always</c>); Settings lists them.</summary>
+    [RelayCommand] private Task AllowAlwaysAsync() => RunActionAsync("session.allow_always", Wire.Of(("id", SessionId)), reload: false);
     /// <summary>The refusal isn't needed: it stops waiting on the user (it stays through replies otherwise).</summary>
     [RelayCommand] private Task DismissDenialsAsync() => RunActionAsync("session.dismiss_denials", Wire.Of(("id", SessionId)), reload: false);
 
@@ -999,6 +1056,7 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     {
         Services.Usage.PropertyChanged -= OnUsage;
         Waiting = null;
+        SetComments(null);
         base.Dispose();
     }
 }

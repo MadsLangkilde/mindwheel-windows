@@ -208,4 +208,27 @@ public class ProtocolTests
         Assert.Equal("Open PRs", Wire.Humanize("openPRs".Replace("PRs", "Prs")));
         Assert.False(Wire.Of(("a", null), ("b", 1)).ContainsKey("a"));
     }
+    [Fact]
+    public void ATrackerAskAndRulesReadLeniently()
+    {
+        var s = SessionInfo.Parse(Wire.ParseObject("""
+            {"id":"s1","title":"Pay","space":"build","state":"waiting",
+             "trackerAsk":{"workItem":7,"type":"Bug","event":"merged","current":"Active","suggested":" ","states":[{"name":"Active"},{"name":"Closed","category":"Completed"},{"name":"Gone","category":"Removed"},{"category":"Proposed"}],"remember":[{"title":"Every time for Bugs in Shop"},{"title":""}]}}
+            """)!);
+        var a = Assert.IsType<TrackerAsk>(s.TrackerAsk);
+        Assert.Equal("Move #7 on the board?", a.Question);
+        Assert.Null(a.Suggested);
+        Assert.Equal(["Closed"], a.OtherStates);
+        Assert.Single(a.Remember);
+        Assert.Null(SessionInfo.Parse(Wire.ParseObject("""{"id":"s2","trackerAsk":{"title":"no number"}}""")!).TrackerAsk);
+
+        var set = TrackerRuleSet.Parse(Wire.ParseObject("""{"rules":[{"id":"r1","event":"pr","scope":null,"type":"","action":"set","state":"In Review","sentence":"x"},{"event":"start"}],"projects":[{"scope":"shop","types":[{"name":"Bug","states":[]},{"name":""}]}]}""")!);
+        var r = Assert.Single(set.Rules);
+        Assert.Null(r.Scope);
+        Assert.Null(r.Type);
+        Assert.Equal("In Review", r.State);
+        Assert.Equal(TrackerRuleSet.StandardEvents, set.Events);
+        Assert.Equal("shop", Assert.Single(set.Projects).Title);
+        Assert.Single(set.Projects[0].Types);
+    }
 }

@@ -291,4 +291,155 @@ public class RealEngineParityTests
         var defaults = await Api(f).SharingDefaultsAsync("demo");
         Assert.NotNull(defaults);
     }
+    [EngineFact]
+    public async Task AlwaysAllowedToolsAreListedAndRemovedInSettings()
+    {
+        await using var f = await StartAsync();
+        // The list lives in the engine's preferences, which outlive the throwaway home on a Mac: start empty.
+        Assert.True((await Api(f).RunAsync("tools.always_allowed", Wire.Of(("set", Array.Empty<string>())))).Ok);
+        var settings = new SettingsViewModel(Services(f));
+        await settings.LoadAsync();
+        Assert.True(settings.HasAlwaysAllowed);
+        Assert.True(settings.AlwaysAllowedIsEmpty);
+
+        var set = await Api(f).RunAsync("tools.always_allowed", Wire.Of(("set", new[] { "Bash(git:*)", "WebFetch" })));
+        Assert.True(set.Ok, set.Speech);
+        await settings.LoadAsync();
+        Assert.Equal(["Bash(git:*)", "WebFetch"], settings.AlwaysAllowed.Select(r => r.Pattern));
+        Assert.Equal("git commands", settings.AlwaysAllowed[0].Label);
+
+        await settings.RemoveAlwaysAllowedCommand.ExecuteAsync(settings.AlwaysAllowed[0]);
+        Assert.Equal(["WebFetch"], settings.AlwaysAllowed.Select(r => r.Pattern));
+        var after = await Api(f).RunAsync("tools.always_allowed");
+        Assert.Equal(["WebFetch"], after.Data.Strings("tools"));
+        await Api(f).RunAsync("tools.always_allowed", Wire.Of(("set", Array.Empty<string>())));
+        settings.Dispose();
+    }
+
+    [EngineFact]
+    public async Task WorkItemStateRulesAreAddedChangedAndRemoved()
+    {
+        await using var f = await StartAsync();
+        var vm = new TrackerRulesViewModel(Services(f));
+        await vm.LoadAsync();
+        Assert.Null(vm.Error);
+        Assert.True(vm.IsEmpty);
+        Assert.Equal(["start", "pr", "merged"], vm.Events.Select(e => e.Id));
+
+        vm.AddCommand.Execute(null);
+        vm.EditEvent = "merged";
+        vm.EditType = "Bug";
+        vm.EditAction = "set";
+        vm.EditState = "Resolved";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(vm.IsEditing);
+        var row = Assert.Single(Assert.Single(vm.Groups, g => g.Title == "All Projects").Rules);
+        Assert.Equal("merged", row.Rule.Event);
+        Assert.Equal("Bug", row.Rule.Type);
+        Assert.Equal("Resolved", row.Rule.State);
+        Assert.Contains("Resolved", row.PlainSentence);
+
+        vm.EditCommand.Execute(row);
+        vm.EditAction = "leave";
+        await vm.SaveCommand.ExecuteAsync(null);
+        var changed = Assert.Single(vm.Groups.SelectMany(g => g.Rules));
+        Assert.Equal(row.Rule.Id, changed.Rule.Id);
+        Assert.Equal("leave", changed.Rule.Action);
+
+        await vm.RemoveCommand.ExecuteAsync(changed);
+        Assert.True(vm.IsEmpty);
+        Assert.Empty(vm.Groups);
+        vm.Dispose();
+    }
+
+    [EngineFact]
+    public async Task ABoardAnswerForASessionThatDoesntAskSaysSo()
+    {
+        await using var f = await StartAsync();
+        await RequireStubAsync(f);
+        var id = await Api(f).SessionNewAsync("build", "Board", "demo");
+        var r = await Api(f).RunAsync("session.tracker", Wire.Of(("id", id), ("state", "Active")));
+        Assert.True(r.Ok, r.Speech);
+        Assert.Equal("It doesn't ask about the board now.", r.Speech);
+    }
+
+    [EngineFact]
+    public async Task NotificationRulesAreShownChangedAndTested()
+    {
+        // A second project to mute: tests running beside this one notify about "demo".
+        await using var f = await StartAsync(f => File.WriteAllText(Path.Combine(f.Kb, "kb.json"),
+            """{"version": 1, "projects": [{"id": "demo", "title": "Demo", "paths": []}, {"id": "quiet", "title": "Quiet", "paths": []}]}"""));
+        // The engine keeps the rules in its preferences, which outlive the throwaway home on a Mac: start from the
+        // defaults and put them back afterwards, so other tests' notifications aren't held back.
+        await ResetNotificationRulesAsync(f);
+        try
+        {
+            await ChangeNotificationRulesAsync(f);
+        }
+        finally
+        {
+            await ResetNotificationRulesAsync(f);
+        }
+    }
+
+    private static async Task ResetNotificationRulesAsync(EngineFixture f)
+    {
+        var defaults = Wire.ParseObject("""
+            {"kinds":{"needsYou":true,"permission":true,"factoryQuestion":true,"reviewReady":true,"prComments":true,"buildFailed":true,
+                      "limit":true,"workItemAsk":true,"prMerged":false,"sessionDone":false,"factoryDone":false,"errors":false},
+             "onlyInBackground":true,"perSessionMinutes":10,"quietHours":false,"quietFrom":"22:00","quietTo":"07:00","mutedScopes":[]}
+            """)!;
+        var r = await Api(f).RunAsync("notifications.rules", Wire.Of(("set", defaults)));
+        Assert.True(r.Ok, r.Speech);
+    }
+
+    private static async Task ChangeNotificationRulesAsync(EngineFixture f)
+    {
+        var vm = new NotificationSettingsViewModel(Services(f));
+        await vm.LoadAsync();
+        Assert.Null(vm.Error);
+        Assert.True(vm.IsAvailable);
+        Assert.False(vm.CantNotify);
+        Assert.Contains(vm.Kinds, k => k.Id == "needsYou" && k.IsOn);
+        Assert.Contains(vm.Kinds, k => k.Id == "prComments" && k.IsOn);
+        Assert.Contains(vm.Kinds, k => k.Id == "sessionDone" && !k.IsOn);
+        Assert.All(vm.Kinds, k => Assert.False(string.IsNullOrWhiteSpace(k.Detail)));
+        Assert.True(vm.OnlyInBackground);
+        Assert.Equal("10", vm.PerSessionMinutes);
+        Assert.Contains(vm.MinuteChoices, c => c.Id == "0" && c.Title == "No limit");
+        Assert.Contains(vm.Projects, p => p.Scope == "demo");
+        Assert.Contains(vm.Projects, p => p.Scope == "quiet" && p.Title == "Quiet");
+
+        // Quiet hours that don't hold back the notifications of tests running now.
+        var now = DateTime.Now.TimeOfDay;
+        var from = new TimeSpan((now.Hours + 2) % 24, 0, 0);
+        var to = new TimeSpan((now.Hours + 3) % 24, 0, 0);
+        vm.Kinds.Single(k => k.Id == "sessionDone").IsOn = true;
+        vm.PerSessionMinutes = "5";
+        vm.QuietTo = to;
+        vm.QuietFrom = from;
+        vm.QuietHours = true;
+        vm.Projects.Single(p => p.Scope == "quiet").IsMuted = true;
+
+        // Each change is saved as it is made; read the rules afresh until the last one is in.
+        var again = new NotificationSettingsViewModel(Services(f));
+        for (var end = DateTime.UtcNow.AddSeconds(10); ; await Task.Delay(100))
+        {
+            await again.LoadAsync();
+            if (again.Projects.Single(p => p.Scope == "quiet").IsMuted || DateTime.UtcNow > end) break;
+        }
+        Assert.True(again.Kinds.Single(k => k.Id == "sessionDone").IsOn);
+        Assert.Equal("5", again.PerSessionMinutes);
+        Assert.True(again.QuietHours);
+        Assert.Equal(from, again.QuietFrom);
+        Assert.Equal(to, again.QuietTo);
+        Assert.True(again.Projects.Single(p => p.Scope == "quiet").IsMuted);
+        Assert.False(again.Projects.Single(p => p.Scope == "demo").IsMuted);
+
+        await again.SendTestCommand.ExecuteAsync(null);
+        await EngineFixture.Until(() => f.Services.Toasts.Any(t => t.Title == "MindWheel"), TimeSpan.FromSeconds(10),
+            () => "No test toast; toasts: " + string.Join(", ", f.Services.Toasts.Select(t => t.Title)));
+        vm.Dispose();
+        again.Dispose();
+    }
 }

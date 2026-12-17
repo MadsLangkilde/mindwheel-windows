@@ -37,7 +37,7 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
     /// <summary>Where it is: Plan or Build, and its scope.</summary>
     public string Place => string.Join(" · ", new[] { Session.Space == "build" ? "Build" : "Plan", Session.Scope ?? "" }.Where(x => x.Length > 0));
     public string ReplyPlaceholder => $"Answer {Title}…";
-    public bool CanDismiss => !IsBlocked && services.Has("dismissQuestion");
+    public bool CanDismiss => !IsBlocked && !AsksOnlyAboutTheBoard && services.Has("dismissQuestion");
     public bool HasChoices => Choices.Count > 0;
     public bool HasDenials => Denials.Count > 0;
     public bool HasAsk => Session.Asks is not null;
@@ -45,7 +45,17 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
     public string PreviewsTitle => Previews?.ButtonTitle ?? "";
     /// <summary>It asks to be archived: Keep It Open or Archive instead of its reply. The X also keeps it open.</summary>
     public bool AsksArchive => Session.AsksArchive;
-    public bool ShowsTail => !AsksArchive && !string.IsNullOrWhiteSpace(Tail);
+    public bool ShowsTail => !AsksArchive && !AsksOnlyAboutTheBoard && !string.IsNullOrWhiteSpace(Tail);
+
+    /// <summary>It asks whether to move its work item on the board, and no question of its own waits: the card's buttons answer it.</summary>
+    public TrackerAskViewModel? TrackerAsk { get; private set; } =
+        session.TrackerAsk is { } ask && !session.Archived ? new TrackerAskViewModel(services, session.Id, ask, reload) : null;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsTrackerAsk), nameof(AsksOnlyAboutTheBoard), nameof(ShowsTail), nameof(CanDismiss), nameof(ShowsReply))]
+    private bool _hasOpenQuestion;
+    public bool ShowsTrackerAsk => TrackerAsk is not null && !HasOpenQuestion && !HasDenials;
+    /// <summary>All it waits for is the answer on moving its work item: nothing is written back, so no reply box or dismiss.</summary>
+    public bool AsksOnlyAboutTheBoard => ShowsTrackerAsk;
+    public bool ShowsReply => !AsksOnlyAboutTheBoard;
     public const string ArchiveAskLine = "Asks to be archived";
     public const string DismissTooltip = "Dismiss this question: it no longer waits for you";
     public const string DenialsTitle = "Claude wasn't allowed to run:";
@@ -69,6 +79,10 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
                 foreach (var o in a.Options) Choices.Add(new ChoiceOptionViewModel(o));
             Denials.Clear();
             if (IsBlocked) foreach (var d in log.Denials) Denials.Add(d);
+            HasOpenQuestion = q is not null;
+            if (log.Session?.TrackerAsk is { } ask && ask.Key != TrackerAsk?.Ask.Key)
+                TrackerAsk = new TrackerAskViewModel(services, Session.Id, ask, reload);
+            else if (log.Session is { TrackerAsk: null }) TrackerAsk = null;
         }
         catch (Exception)
         {
@@ -77,6 +91,12 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
         }
         OnPropertyChanged(nameof(HasChoices));
         OnPropertyChanged(nameof(HasDenials));
+        OnPropertyChanged(nameof(TrackerAsk));
+        OnPropertyChanged(nameof(ShowsTrackerAsk));
+        OnPropertyChanged(nameof(AsksOnlyAboutTheBoard));
+        OnPropertyChanged(nameof(ShowsTail));
+        OnPropertyChanged(nameof(CanDismiss));
+        OnPropertyChanged(nameof(ShowsReply));
     }
 
     [RelayCommand]
@@ -163,6 +183,22 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
         {
             var outcome = await services.Api.RunAsync("session.allow", Wire.Of(("id", Session.Id)));
             if (!outcome.Ok && outcome.Speech.Length > 0) services.Notices.Show(outcome.Speech, NoticeKind.Problem);
+            await reload();
+        }
+        catch (Exception e)
+        {
+            services.Notices.Problem(e);
+        }
+    }
+
+    /// <summary>Allows it in that session and every session from now on (<c>session.allow_always</c>).</summary>
+    [RelayCommand]
+    private async Task AllowAlwaysAsync()
+    {
+        try
+        {
+            var outcome = await services.Api.RunAsync("session.allow_always", Wire.Of(("id", Session.Id)));
+            if (outcome.Speech.Length > 0) services.Notices.Show(outcome.Speech, outcome.Ok ? NoticeKind.Success : NoticeKind.Problem);
             await reload();
         }
         catch (Exception e)

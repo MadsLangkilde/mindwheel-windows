@@ -119,6 +119,8 @@ public sealed record SessionInfo(
     public BackgroundRun? Background { get; init; }
     /// <summary>It asked to have folders trusted in Claude Code, which <c>claude --bg</c> needs (<c>session.trust</c>).</summary>
     public TrustAsk? TrustAsk { get; init; }
+    /// <summary>It asks whether to move its work item on the board (<c>session.tracker</c>).</summary>
+    public TrackerAsk? TrackerAsk { get; init; }
     /// <summary>Where it is in its work, worked out by the engine as it goes; null before the first look.</summary>
     public SessionProgress? Progress { get; init; }
 
@@ -151,6 +153,7 @@ public sealed record SessionInfo(
         CanRetry = o.Bool("canRetry") == true,
         Background = BackgroundRun.Parse(o.Obj("background")),
         TrustAsk = Protocol.TrustAsk.Parse(o.Obj("trustAsk")),
+        TrackerAsk = Protocol.TrackerAsk.Parse(o.Obj("trackerAsk")),
         Progress = SessionProgress.Parse(o.Obj("progress")),
     };
 
@@ -383,10 +386,49 @@ public sealed record QuizQuestion(string Fact, string Question, string Answer)
 }
 
 public sealed record Reviewer(string Name, int Vote, bool Required, string VoteName);
-public sealed record PrComment(string Id, string Author, string Content, string Date);
+public sealed record PrComment(string Id, string Author, string Content, string Date)
+{
+    /// <summary>The day it was written, short in the user's culture; the text as given when it isn't a date.</summary>
+    public string When => DateTimeOffset.TryParse(Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d)
+        ? d.ToLocalTime().ToString("d", System.Globalization.CultureInfo.CurrentCulture)
+        : Date;
+}
 public sealed record PrThread(int Id, string Status, string File, int? Line, bool Published, IReadOnlyList<PrComment> Comments)
 {
     public bool IsGeneral => string.IsNullOrEmpty(File);
+    /// <summary>Still to be answered: active or pending.</summary>
+    public bool IsOpen => Status is "active" or "pending";
+    /// <summary>"General comment", or the file's name and line.</summary>
+    public string Place => IsGeneral ? "General comment" : Line is { } l ? $"{System.IO.Path.GetFileName(File)}:{l}" : System.IO.Path.GetFileName(File);
+    public string StatusTitle => Status switch
+    {
+        "active" => "Active",
+        "pending" => "Pending",
+        "fixed" => "Resolved",
+        "wontFix" => "Won't fix",
+        "closed" => "Closed",
+        "byDesign" => "By design",
+        _ => Status,
+    };
+}
+
+/// <summary>Who commented on a pull request and when, without the text (<c>prs.list</c> <c>others_comments</c>).</summary>
+public sealed record PrCommentMark(string Author, string Date, int? Thread);
+
+/// <summary>A way to hand a pull request's comments to Claude (<c>pr.comments.handle</c> <c>mode</c>).</summary>
+public sealed record PrCommentsMode(string Id, string Title, string Help)
+{
+    public const string WithMeTitle = "Go Through Them with Me";
+    public const string WithMeHelp = "One comment at a time. Nothing is changed, pushed, posted or resolved without your yes.";
+    public const string SimpleOnlyTitle = "Handle Simple Ones, Ask Me the Rest";
+    public const string SimpleOnlyHelp = "Clear-cut fixes and answers are done, pushed, replied to and resolved. Anything that needs your judgement is asked at the end.";
+    public const string AllTitle = "Handle All Without Asking";
+    public const string AllHelp = "Every comment is fixed or answered, pushed and replied to. Disagreements get a reply and stay open for the reviewer.";
+
+    public static readonly IReadOnlyList<PrCommentsMode> Modes =
+        [new("withMe", WithMeTitle, WithMeHelp), new("simpleOnly", SimpleOnlyTitle, SimpleOnlyHelp), new("all", AllTitle, AllHelp)];
+
+    public static PrCommentsMode? Find(string? id) => Modes.FirstOrDefault(m => m.Id == id);
 }
 
 /// <summary><c>prs.list</c> / <c>pr.get</c>, snake case as <c>kb pr list --json</c>.</summary>
@@ -398,6 +440,20 @@ public sealed record PullRequest(
 {
     public bool ReadyToComplete => Blockers.Count == 0;
 
+    /// <summary>Comments by others than the author, newest first; empty from an engine that doesn't send them.</summary>
+    public IReadOnlyList<PrCommentMark> OthersComments { get; init; } = [];
+
+    /// <summary>The user's own pull request a session works on: the one at its <c>prURL</c>, or the one its code landed in.</summary>
+    public static PullRequest? LinkedTo(IEnumerable<PullRequest> prs, SessionInfo s)
+    {
+        var list = prs as IReadOnlyCollection<PullRequest> ?? prs.ToList();
+        if (s.PrUrl is { } url && list.FirstOrDefault(p => SameUrl(p.Url, url)) is { } byUrl) return byUrl;
+        return s.Landing?.PrNumber is { } n ? list.FirstOrDefault(p => p.Id == n) : null;
+    }
+
+    private static bool SameUrl(string a, string b) =>
+        a.Length > 0 && string.Equals(a.Trim().TrimEnd('/'), b.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+
     public static PullRequest Parse(JsonObject o) => new(
         o.Int("id") ?? 0, o.Str("title") ?? "", o.Str("repo") ?? "", o.Str("scope") ?? "", o.Str("url") ?? "", o.Bool("draft") == true,
         o.Str("author") ?? "", o.Str("source") ?? "", o.Str("target") ?? "", o.Str("created") ?? "", o.Str("merge_status") ?? "",
@@ -407,7 +463,10 @@ public sealed record PullRequest(
         o.Arr("blockers").Select(b => Wire.ScalarText(b) ?? (b as JsonObject).Str("message")).OfType<string>().ToList(),
         o.Strings("strategies"), o.Str("description") ?? "",
         o.Objects("threads").Select(t => new PrThread(t.Int("id") ?? 0, t.Str("status") ?? "active", t.Str("file") ?? "", t.Int("line"), t.Bool("published") ?? true,
-            t.Objects("comments").Select(c => new PrComment(c.Text("id") ?? "", c.Str("author") ?? "", c.Str("content") ?? "", c.Str("date") ?? "")).ToList())).ToList());
+            t.Objects("comments").Select(c => new PrComment(c.Text("id") ?? "", c.Str("author") ?? "", c.Str("content") ?? "", c.Str("date") ?? "")).ToList())).ToList())
+    {
+        OthersComments = o.Objects("others_comments").Select(c => new PrCommentMark(c.Str("author") ?? "", c.Str("date") ?? "", c.Int("thread"))).ToList(),
+    };
 }
 
 public sealed record Strategy(string Slug, string Title, string Summary, string Origin, string Model, int Sessions, int Spawns, string? Instructions)

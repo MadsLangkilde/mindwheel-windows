@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MindWheel.Client.Connection;
 using MindWheel.Client.Json;
+using MindWheel.Client.Protocol;
 using MindWheel.ViewModels.Infrastructure;
 
 namespace MindWheel.ViewModels.Settings;
@@ -11,6 +12,12 @@ namespace MindWheel.ViewModels.Settings;
 public sealed record AiTask(string Id, string Title, string Provider, string Model);
 public sealed record AiProvider(string Id, string Name, IReadOnlyList<string> Models);
 public sealed record Choice(string Id, string Title);
+
+/// <summary>One always-allowed tool: what it lets sessions run, and its pattern.</summary>
+public sealed record AlwaysAllowedRow(string Pattern)
+{
+    public string Label => AllowedTools.Label(Pattern);
+}
 
 /// <summary>Keys of the desktop's own settings, kept by the engine through <c>settings.get/set</c>. Not named in engine-host.md yet.</summary>
 public static class DesktopKeys
@@ -42,9 +49,15 @@ public static class VoiceProviders
 /// </summary>
 public sealed partial class SettingsViewModel : PageViewModel
 {
-    public SettingsViewModel(AppServices services) : base(services, "Settings") => Phones = new PhonesViewModel(services);
+    public SettingsViewModel(AppServices services) : base(services, "Settings")
+    {
+        Phones = new PhonesViewModel(services);
+        Notifications = new NotificationSettingsViewModel(services, () => Toasts);
+    }
 
     public PhonesViewModel Phones { get; }
+    /// <summary>Settings → Notifications (<c>notifications.rules</c>); hidden with an engine from before it.</summary>
+    public NotificationSettingsViewModel Notifications { get; }
 
     /// <summary>Restart MindWheel (<c>app.restart</c>): only with an engine that can.</summary>
     public bool CanRestart => Services.Has("restart");
@@ -116,6 +129,48 @@ public sealed partial class SettingsViewModel : PageViewModel
             _loadingSources = false;
         }
     }
+    /// <summary>What every session may run without asking, added with "Always Allow" on a refusal (<c>tools.always_allowed</c>).</summary>
+    public ObservableCollection<AlwaysAllowedRow> AlwaysAllowed { get; } = [];
+    /// <summary>The engine knows Always Allow; the section stays hidden with one from before it.</summary>
+    [ObservableProperty] private bool _hasAlwaysAllowed;
+    public bool AlwaysAllowedIsEmpty => AlwaysAllowed.Count == 0;
+    public const string AlwaysAllowedEmpty = "Nothing yet. When Claude is refused a command, “Always Allow” lets every session run it from then on.";
+    public const string AlwaysAllowedNote = "A team's policy still decides: what it denies stays denied.";
+
+    private async Task LoadAlwaysAllowedAsync()
+    {
+        try
+        {
+            var r = await Api.RunAsync("tools.always_allowed");
+            if (!r.Ok) return;
+            ShowAlwaysAllowed(r.Data.Strings("tools"));
+            HasAlwaysAllowed = true;
+        }
+        catch (Exception)
+        {
+            // An engine from before Always Allow: the section stays hidden.
+        }
+    }
+
+    private void ShowAlwaysAllowed(IEnumerable<string> tools)
+    {
+        Replace(AlwaysAllowed, tools.Select(t => new AlwaysAllowedRow(t)));
+        OnPropertyChanged(nameof(AlwaysAllowedIsEmpty));
+    }
+
+    /// <summary>Takes one off the list: <c>set</c> with the ones that remain.</summary>
+    [RelayCommand]
+    private async Task RemoveAlwaysAllowedAsync(AlwaysAllowedRow row)
+    {
+        var remaining = AlwaysAllowed.Where(r => r.Pattern != row.Pattern).Select(r => r.Pattern).ToList();
+        var r = await RunActionAsync("tools.always_allowed", Wire.Of(("set", remaining)), reload: false, announce: false);
+        if (r?.Ok != true) return;
+        ShowAlwaysAllowed(r.Data["tools"] is JsonArray ? r.Data.Strings("tools") : remaining);
+        Services.Notices.Show($"Removed {row.Label}: sessions ask again before running it.", NoticeKind.Success);
+    }
+
+    [RelayCommand] private void OpenWorkItemStates() => Services.Navigator.OpenSection("workItemStates");
+
     [ObservableProperty] private int _calendarMinutes = 15;
     [ObservableProperty] private bool _remoteEnabled;
     [ObservableProperty] private int _remotePort = 7878;
@@ -172,7 +227,9 @@ public sealed partial class SettingsViewModel : PageViewModel
             // An engine without settings.get keeps the defaults.
         }
         await LoadOutsideSourcesAsync();
+        await LoadAlwaysAllowedAsync();
         OnPropertyChanged(string.Empty);
+        await Notifications.LoadAsync();
         await Phones.LoadAsync();
     }
 
@@ -186,6 +243,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override void Dispose()
     {
         Phones.Dispose();
+        Notifications.Dispose();
         base.Dispose();
     }
 

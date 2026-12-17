@@ -117,6 +117,7 @@
                     <Button Content="Skills &amp; Plugins…" Command="{x:Bind OpenSkillsCommand}" />
                     <Button Content="MindWheels…" Command="{x:Bind OpenInstancesCommand}" />
                     <Button Content="Sharing…" Command="{x:Bind OpenSharingCommand}" />
+                    <Button Content="Work Item States…" Command="{x:Bind OpenWorkItemStatesCommand}" />
                     <Button Content="Network…" Command="{x:Bind OpenNetworkCommand}" />
                     <Button Content="Check for Updates" Click="OnCheckUpdates" />
                     <Button Content="Restart MindWheel" Command="{x:Bind RestartMindWheelCommand}" Visibility="{x:Bind CanRestart, Mode=OneWay}" />
@@ -127,6 +128,76 @@
                 <ToggleSwitch Header="Start MindWheel when I sign in to Windows" IsOn="{x:Bind StartAtLogin, Mode=TwoWay}" />
                 <ToggleSwitch Header="Windows notifications when something needs me" IsOn="{x:Bind Toasts, Mode=TwoWay}" />
                 <Button Content="Save" Command="{x:Bind SaveDesktopCommand}" />
+
+                <!-- Settings → Notifications (notifications.rules): kinds, only while not in front, the per-session limit, quiet hours, muted projects. Saved as changed. -->
+                <StackPanel Spacing="6" DataContext="{x:Bind Notifications}" Visibility="{x:Bind Notifications.IsAvailable, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SectionHeader}" Text="Notifications" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:NotificationSettingsViewModel.Intro}" />
+                    <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind settings:NotificationSettingsViewModel.UnavailableText}" Visibility="{x:Bind Notifications.CantNotify, Mode=OneWay}" />
+                    <controls:WrapPanel>
+                        <Button Content="{x:Bind settings:NotificationSettingsViewModel.TestTitle}" Command="{x:Bind Notifications.SendTestCommand}" />
+                    </controls:WrapPanel>
+
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Tell Me When" Margin="0,6,0,0" />
+                    <ItemsRepeater ItemsSource="{x:Bind Notifications.Kinds}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="6" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="settings:NotificationKindRow">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
+                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Detail}" Visibility="{x:Bind HasDetail}" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" IsOn="{x:Bind IsOn, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0"
+                                                  VerticalAlignment="Center" AutomationProperties.Name="{x:Bind Title}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="How Often" Margin="0,6,0,0" />
+                    <ToggleSwitch IsOn="{x:Bind Notifications.OnlyInBackground, Mode=TwoWay}">
+                        <ToggleSwitch.Header>
+                            <TextBlock Text="{x:Bind settings:NotificationSettingsViewModel.OnlyInBackgroundTitle}" TextWrapping="Wrap" />
+                        </ToggleSwitch.Header>
+                    </ToggleSwitch>
+                    <ComboBox Header="{x:Bind settings:NotificationSettingsViewModel.PerSessionTitle}" ItemsSource="{x:Bind Notifications.MinuteChoices}"
+                              DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding PerSessionMinutes, Mode=TwoWay}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:NotificationSettingsViewModel.PerSessionNote}" />
+
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Quiet Hours" Margin="0,6,0,0" />
+                    <ToggleSwitch IsOn="{x:Bind Notifications.QuietHours, Mode=TwoWay}">
+                        <ToggleSwitch.Header>
+                            <TextBlock Text="{x:Bind settings:NotificationSettingsViewModel.QuietHoursTitle}" TextWrapping="Wrap" />
+                        </ToggleSwitch.Header>
+                    </ToggleSwitch>
+                    <StackPanel Spacing="6" Visibility="{x:Bind Notifications.QuietHours, Mode=OneWay}">
+                        <controls:WrapPanel>
+                            <TimePicker Header="From" Time="{x:Bind Notifications.QuietFrom, Mode=TwoWay}" MinuteIncrement="5" />
+                            <TimePicker Header="To" Time="{x:Bind Notifications.QuietTo, Mode=TwoWay}" MinuteIncrement="5" />
+                        </controls:WrapPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:NotificationSettingsViewModel.QuietHoursNote}" />
+                    </StackPanel>
+
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Muted Projects" Margin="0,6,0,0" />
+                    <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind settings:NotificationSettingsViewModel.NoProjects}" Visibility="{x:Bind Notifications.HasNoProjects, Mode=OneWay}" />
+                    <ItemsRepeater ItemsSource="{x:Bind Notifications.Projects}">
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="settings:MutedProjectRow">
+                                <CheckBox IsChecked="{x:Bind IsMuted, Mode=TwoWay}">
+                                    <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:NotificationSettingsViewModel.MutedNote}" />
+                </StackPanel>
 
                 <TextBlock Style="{StaticResource SectionHeader}" Text="AI" />
                 <ComboBox Header="Brain" ItemsSource="{x:Bind Providers}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectedValue="{Binding Brain, Mode=OneWay}" SelectionChanged="OnBrainChanged" />
@@ -179,6 +250,33 @@
                     <ToggleSwitch Header="From Claude desktop" IsOn="{x:Bind OutsideDesktop, Mode=TwoWay}" />
                     <ToggleSwitch Header="From other apps (editor extensions and others)" IsOn="{x:Bind OutsideOther, Mode=TwoWay}" />
                     <TextBlock Style="{StaticResource Secondary}" Text="Sessions started in a project's folder in the last two weeks show with that project's sessions in Build, to work on together or take over. Ones you ignore go under Ignored." />
+                </StackPanel>
+
+                <!-- What every session may run without asking, added with Always Allow on a refusal. -->
+                <StackPanel Spacing="6" Visibility="{x:Bind HasAlwaysAllowed, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SectionHeader}" Text="Always Allowed" />
+                    <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind settings:SettingsViewModel.AlwaysAllowedEmpty}" Visibility="{x:Bind AlwaysAllowedIsEmpty, Mode=OneWay}" />
+                    <ItemsRepeater ItemsSource="{x:Bind AlwaysAllowed}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="4" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="settings:AlwaysAllowedRow">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Body}" Text="{x:Bind Label}" />
+                                        <TextBlock Style="{StaticResource Secondary}" FontFamily="Cascadia Mono, Consolas" Text="{x:Bind Pattern}" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Remove" Tag="RemoveAlwaysAllowed" Click="OnCommand" VerticalAlignment="Top" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:SettingsViewModel.AlwaysAllowedNote}" />
                 </StackPanel>
 
                 <StackPanel Spacing="6" DataContext="{x:Bind Phones}">
@@ -580,6 +678,67 @@
                 </ItemsRepeater>
                 <CheckBox Content="{x:Bind settings:SharingViewModel.ApplyExistingText}" IsChecked="{x:Bind ApplyExisting, Mode=TwoWay}" />
                 <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SaveCommand}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- ============ Work Item States: rules for moving work items on the board ============ -->
+    <DataTemplate x:Key="Page.TrackerRulesViewModel" x:DataType="settings:TrackerRulesViewModel">
+        <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="{StaticResource PageMargin}" Spacing="6" MaxWidth="760" HorizontalAlignment="Left">
+                <TextBlock Style="{StaticResource PageTitle}" Text="Work Item States" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:TrackerRulesViewModel.Intro}" />
+                <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
+                <Button Content="Add Rule…" Command="{x:Bind AddCommand}" Visibility="{x:Bind views:Ui.Collapsed(IsEditing), Mode=OneWay}" />
+
+                <!-- The rule being added or changed, in the page. -->
+                <Border Style="{StaticResource Card}" Visibility="{x:Bind IsEditing, Mode=OneWay}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind EditorTitle, Mode=OneWay}" />
+                        <ComboBox Header="When" ItemsSource="{x:Bind Events}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding EditEvent, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                        <ComboBox Header="Project" ItemsSource="{x:Bind Projects}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding EditScope, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                        <ComboBox Header="Type" ItemsSource="{x:Bind Types}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding EditType, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                        <TextBox Header="Tag" PlaceholderText="Optional: only items with this tag" Text="{x:Bind EditTag, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox Header="Do" ItemsSource="{x:Bind settings:TrackerRulesViewModel.ActionChoices}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding EditAction, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                        <ComboBox Header="State" PlaceholderText="Choose…" ItemsSource="{x:Bind States}" SelectedItem="{Binding EditState, Mode=TwoWay}" Visibility="{x:Bind PicksState, Mode=OneWay}" HorizontalAlignment="Stretch" />
+                        <TextBox Header="State" PlaceholderText="Its name on the board, such as Active" Text="{x:Bind EditState, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind TypesState, Mode=OneWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind IsLoadingTypes, Mode=OneWay}">
+                            <ProgressRing IsActive="{x:Bind IsLoadingTypes, Mode=OneWay}" Width="14" Height="14" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="Reading the board's states…" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:TrackerRulesViewModel.BackwardsNote}" Visibility="{x:Bind MovesToState, Mode=OneWay}" />
+                        <controls:WrapPanel>
+                            <Button Content="Cancel" Command="{x:Bind CancelCommand}" />
+                            <Button Content="{x:Bind SaveTitle, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SaveCommand}" IsEnabled="{x:Bind CanSave, Mode=OneWay}" />
+                        </controls:WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText, Mode=OneWay}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
+                <ItemsRepeater ItemsSource="{x:Bind Groups}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="settings:TrackerRuleGroup">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource SectionHeader}" Text="{x:Bind Title}" />
+                                <ItemsRepeater ItemsSource="{x:Bind Rules}">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="settings:TrackerRuleRow">
+                                            <Border Style="{StaticResource Card}">
+                                                <StackPanel Spacing="6">
+                                                    <TextBlock Style="{StaticResource Body}" views:Linked.Pieces="{x:Bind Pieces}" />
+                                                    <controls:WrapPanel>
+                                                        <Button Content="Edit" Tag="Edit" Click="OnCommand" />
+                                                        <Button Content="Remove" Tag="Remove" Click="OnCommand" />
+                                                    </controls:WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
             </StackPanel>
         </ScrollViewer>
     </DataTemplate>

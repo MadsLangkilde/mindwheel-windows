@@ -238,6 +238,19 @@ public sealed partial class SessionTemplates : ResourceDictionary
         }
     }
 
+    /// <summary>"Another State…" on a work item's board question: the type's states but the current one and Removed.</summary>
+    private void OnTrackerStatesOpening(object sender, object e)
+    {
+        if (sender is not MenuFlyout menu || menu.Target?.DataContext is not TrackerAskViewModel ask) return;
+        menu.Items.Clear();
+        foreach (var s in ask.OtherStates)
+        {
+            var item = new MenuFlyoutItem { Text = s };
+            item.Click += (_, _) => ask.MoveToCommand.Execute(s);
+            menu.Items.Add(item);
+        }
+    }
+
     /// <summary>The session's Test menu: deliver its version of each target, fix its failed build, or open Test.</summary>
     private async void OnTestMenuOpening(object sender, object e)
     {

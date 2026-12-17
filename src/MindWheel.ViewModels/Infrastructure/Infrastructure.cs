@@ -68,6 +68,12 @@ public interface ISecretStore
 public interface IDesktopIntegration
 {
     void Apply(bool keepWorkingInBackground, bool startAtLogin, bool toasts);
+
+    /// <summary>Settings → Notifications' "only when MindWheel isn't in front": the engine on Windows can't tell, so the shell holds toasts back while its window is in front.</summary>
+    void NotificationRulesChanged(bool onlyInBackground) { }
+
+    /// <summary>"Send a Test Notification": the next toast shows even while the window is in front.</summary>
+    void ExpectTestNotification() { }
 }
 
 /// <summary>Runs a command in a terminal window of its own, where the user can type to it.</summary>

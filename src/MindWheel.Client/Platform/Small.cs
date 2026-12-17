@@ -47,6 +47,42 @@ public sealed record ToastAction(string Screen, string? Id)
     }
 }
 
+/// <summary>
+/// Whether a <c>platform.notify</c> becomes a toast: Windows notifications on (This PC), and not while the window is
+/// in front when the rules say "only when MindWheel isn't in front" (the engine on Windows can't tell). A test
+/// notification asked for in Settings shows even then.
+/// </summary>
+public sealed class ToastGate(Func<DateTimeOffset>? clock = null)
+{
+    public static readonly TimeSpan TestWindow = TimeSpan.FromSeconds(10);
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
+    private readonly object _lock = new();
+    private DateTimeOffset _testUntil = DateTimeOffset.MinValue;
+
+    public bool ToastsOn { get; set; } = true;
+    public bool OnlyInBackground { get; set; } = true;
+    public bool WindowInFront { get; set; }
+
+    public void ExpectTest()
+    {
+        lock (_lock) _testUntil = _now() + TestWindow;
+    }
+
+    public bool Allows()
+    {
+        if (!ToastsOn) return false;
+        lock (_lock)
+        {
+            if (_now() < _testUntil)
+            {
+                _testUntil = DateTimeOffset.MinValue;
+                return true;
+            }
+        }
+        return !(OnlyInBackground && WindowInFront);
+    }
+}
+
 /// <summary><c>platform.screen.text</c> <c>display</c>: missing or "all" (every display, primary first), "primary", or "1"…"n".</summary>
 public sealed record DisplaySelection(bool All, int? Number)
 {

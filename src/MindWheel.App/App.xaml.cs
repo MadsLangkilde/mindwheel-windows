@@ -46,7 +46,8 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
     public static UpdateCheckViewModel? Updates { get; private set; }
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     public static bool KeepWorkingInBackground { get; set; }
-    public static bool ToastsOn { get; set; } = true;
+    /// <summary>Whether a toast shows now: This PC's switch, and Settings → Notifications' "only when MindWheel isn't in front".</summary>
+    public static ToastGate Toasts { get; } = new();
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -55,7 +56,8 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
         var host = new WindowHost(_window);
         var rpc = new RpcChannel();
         _connection = new EngineConnection(new EngineLocator(new SystemEngineEnvironment()), new WebSocketConnector(), rpc);
-        _services = new WindowsPlatformServices(host, () => ToastsOn, f => rpc.SendFrameAsync(f));
+        _services = new WindowsPlatformServices(host, Toasts.Allows, f => rpc.SendFrameAsync(f));
+        _window.Activated += (_, e) => Toasts.WindowInFront = e.WindowActivationState != WindowActivationState.Deactivated;
         var microphone = new MicrophoneOwner();
         var connection = _connection;
         _phones = new PhoneFront(() => connection.CurrentEngine, new StoreCertificateSource());
@@ -124,7 +126,7 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
     public void Apply(bool keepWorkingInBackground, bool startAtLogin, bool toasts)
     {
         KeepWorkingInBackground = keepWorkingInBackground;
-        ToastsOn = toasts;
+        Toasts.ToastsOn = toasts;
         try
         {
             StartupEntry.Set(startAtLogin, Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "MindWheel.exe"));
@@ -141,13 +143,27 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
         {
             var s = await rpc.SettingsGetAsync();
             KeepWorkingInBackground = s.Bool(DesktopKeys.KeepWorkingInBackground) ?? false;
-            ToastsOn = s.Bool(DesktopKeys.Toasts) ?? true;
+            Toasts.ToastsOn = s.Bool(DesktopKeys.Toasts) ?? true;
         }
         catch (Exception)
         {
             // An engine without settings.get: closing the window quits.
         }
+        try
+        {
+            var rules = await new MindWheel.Client.Actions.ActionRunner(rpc, _ => Task.FromResult(false)).RunAsync("notifications.rules");
+            Toasts.OnlyInBackground = rules.Ok && rules.Data.Bool("onlyInBackground") != false && rules.Data["kinds"] is not null;
+        }
+        catch (Exception)
+        {
+            // An engine from before notification rules: toasts show while the window is in front too.
+            Toasts.OnlyInBackground = false;
+        }
     }
+
+    public void NotificationRulesChanged(bool onlyInBackground) => Toasts.OnlyInBackground = onlyInBackground;
+
+    public void ExpectTestNotification() => Toasts.ExpectTest();
 
     private void CreateTray()
     {
