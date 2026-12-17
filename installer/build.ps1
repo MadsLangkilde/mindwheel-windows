@@ -18,11 +18,6 @@ $stage = Join-Path $out "stage-$rid"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
-Write-Host "== App $version ($rid)"
-dotnet publish (Join-Path $repo "src\MindWheel.App\MindWheel.App.csproj") -c Release -p:Platform=$Platform -r $rid `
-    --self-contained true -o $stage
-if ($LASTEXITCODE) { throw "dotnet publish failed" }
-
 Write-Host "== Engine"
 $engine = Join-Path $repo "engine"
 swift build -c release --package-path $engine
@@ -39,6 +34,11 @@ if (-not $core) {
 if (-not $core) { throw "Couldn't find the Swift runtime (swiftCore.dll)." }
 $runtime = Split-Path -Parent $core
 Get-ChildItem $runtime -Filter *.dll | Copy-Item -Destination $stage -Force
+
+Write-Host "== App $version ($rid)"
+dotnet publish (Join-Path $repo "src\MindWheel.App\MindWheel.App.csproj") -c Release -p:Platform=$Platform -r $rid `
+    --self-contained true -o $stage
+if ($LASTEXITCODE) { throw "dotnet publish failed" }
 
 Write-Host "== Plugin"
 $plugin = Join-Path $stage "plugin"
