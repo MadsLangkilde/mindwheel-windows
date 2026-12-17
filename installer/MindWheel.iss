@@ -49,11 +49,11 @@ Name: "{userdesktop}\MindWheel"; Filename: "{app}\MindWheel.exe"; Tasks: desktop
 
 [Run]
 Filename: "winget.exe"; Parameters: "install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements"; \
-  StatusMsg: "Installing Git for Windows…"; Flags: waituntilterminated; Tasks: tools; Check: NeedsGit
+  StatusMsg: "Installing Git for Windows..."; Flags: waituntilterminated; Tasks: tools; Check: NeedsGit
 Filename: "winget.exe"; Parameters: "install --id Python.Python.3.12 -e --scope user --silent --accept-package-agreements --accept-source-agreements"; \
-  StatusMsg: "Installing Python…"; Flags: waituntilterminated; Tasks: tools; Check: NeedsPython
+  StatusMsg: "Installing Python..."; Flags: waituntilterminated; Tasks: tools; Check: NeedsPython
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""irm https://claude.ai/install.ps1 | iex"""; \
-  StatusMsg: "Installing Claude Code…"; Flags: waituntilterminated; Tasks: tools; Check: NeedsClaude
+  StatusMsg: "Installing Claude Code..."; Flags: waituntilterminated; Tasks: tools; Check: NeedsClaude
 Filename: "{app}\MindWheel.exe"; Description: "Open MindWheel"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
