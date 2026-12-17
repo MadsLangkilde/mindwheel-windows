@@ -44,7 +44,7 @@
                                     <Run Text="{x:Bind Kind}" /><Run Text=" · " /><Run Text="{x:Bind State}" /><Run Text=" · " /><Run Text="{x:Bind Assignee}" />
                                 </TextBlock>
                                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Parent}" Visibility="{x:Bind views:Ui.VisibleText(Parent)}" />
-                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                <controls:WrapPanel Spacing="8">
                                     <Button Style="{StaticResource AccentButtonStyle}" Content="{x:Bind StartTitle}" Tag="Start" Click="OnCommand" />
                                     <Button Content="Open Session" Tag="OpenItem" Click="OnCommand"
                                             ToolTipService.ToolTip="Open a Build session for it without a first message, and write your own" />
