@@ -105,6 +105,9 @@ public sealed record SessionInfo(
     public string? WaitsFor { get; init; }
     public Landing? Landing { get; init; }
     public PrOutcome? PrOutcome { get; init; }
+    /// <summary>Its pull request on the web (<c>prURL</c>): its own, or the one it reviews. Only http and https links.</summary>
+    public string? PrUrl { get; init; }
+    public bool HasPrUrl => PrUrl is not null;
     /// <summary>A usage limit stopped it; it carries on by itself at <see cref="ResumesAt"/>.</summary>
     public bool LimitStopped { get; init; }
     public DateTimeOffset? ResumesAt { get; init; }
@@ -141,6 +144,7 @@ public sealed record SessionInfo(
         WaitsFor = o.Str("waitsFor"),
         Landing = o.Obj("landing") is { } l ? Protocol.Landing.Parse(l) : null,
         PrOutcome = o.Obj("prOutcome") is { } p ? Protocol.PrOutcome.Parse(p) : null,
+        PrUrl = WebUrl(o.Str("prURL")),
         LimitStopped = o.Bool("limitStopped") == true,
         ResumesAt = o.Double("resumesAt") is { } r and > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)(r * 1000)) : null,
         ConnectionLost = o.Bool("connectionLost") == true,
@@ -149,6 +153,9 @@ public sealed record SessionInfo(
         TrustAsk = Protocol.TrustAsk.Parse(o.Obj("trustAsk")),
         Progress = SessionProgress.Parse(o.Obj("progress")),
     };
+
+    private static string? WebUrl(string? text) =>
+        Uri.TryCreate(text?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) ? u.OriginalString : null;
 }
 
 /// <summary><c>progress</c> on a session: the steps of the whole job, the one it is on, what it does now and next.</summary>

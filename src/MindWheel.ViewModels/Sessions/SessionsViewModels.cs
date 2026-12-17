@@ -41,6 +41,8 @@ public sealed record SessionRowItem(SessionInfo Session, int Indent, string Subt
     public string? LandingDetail => Session.Landing?.Detail;
     public string? FactoryText => Session.Factory is { } f ? $"Factory “{f.Name}”" + (f.WorkItem is { } w ? $" · #{w}" : "") : null;
     public bool Archived => Session.Archived;
+    /// <summary>Its pull request on the web: its context menu offers "Open Pull Request in Browser".</summary>
+    public bool HasPrUrl => Session.HasPrUrl;
 }
 
 public sealed record SessionGroupItem(string Id, string Title, IReadOnlyList<SessionRowItem> Rows, bool Folded)
@@ -158,6 +160,7 @@ public abstract partial class SessionListViewModel : PageViewModel
     /// <summary>Opens the row beside the one on show, or below it (panes).</summary>
     [RelayCommand] private void OpenBeside(SessionRowItem row) => Panes.Open(row.Session, PaneEdge.Trailing);
     [RelayCommand] private void OpenBelow(SessionRowItem row) => Panes.Open(row.Session, PaneEdge.Bottom);
+    [RelayCommand] private void OpenPullRequest(SessionRowItem row) { if (row.Session.PrUrl is { } url) Services.Navigator.OpenUrl(url); }
 
     /// <summary>Sessions shown side by side and one below the other; the chosen one is the active pane.</summary>
     public SessionPanesViewModel Panes => _panes ??= new SessionPanesViewModel(Services, (chat, id) =>

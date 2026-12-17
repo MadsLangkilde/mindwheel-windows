@@ -9,14 +9,20 @@
         <ResourceDictionary x:Key="Light">
             <Color x:Key="BrandColor">#0B4F5C</Color>
             <SolidColorBrush x:Key="BrandBrush" Color="#0B4F5C" />
+            <SolidColorBrush x:Key="ChipBackgroundBrush" Color="#F6F6F6" />
+            <SolidColorBrush x:Key="ChipBorderBrush" Color="#26000000" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <Color x:Key="BrandColor">#7CC4CF</Color>
             <SolidColorBrush x:Key="BrandBrush" Color="#7CC4CF" />
+            <SolidColorBrush x:Key="ChipBackgroundBrush" Color="#393939" />
+            <SolidColorBrush x:Key="ChipBorderBrush" Color="#26FFFFFF" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <StaticResource x:Key="BrandColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="BrandBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ChipBackgroundBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="ChipBorderBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -61,10 +67,14 @@
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
+    <!-- A chip's subtle tint laid on a solid base, with a fine edge, so it reads on a working row's shimmer and on a
+         selected row alike (pillBackground on the Mac). -->
     <Style x:Key="Chip" TargetType="Border">
         <Setter Property="Padding" Value="8,2" />
         <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ChipBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource ChipBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style x:Key="ChipText" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
         <Setter Property="TextWrapping" Value="Wrap" />

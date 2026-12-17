@@ -29,7 +29,7 @@ Solution files: `MindWheel.slnx` (everything; Windows), `MindWheel.Portable.slnf
 
 ## What is verified on macOS (2026-12-17, .NET SDK 11.0.100)
 
-- `dotnet test MindWheel.Portable.slnf`: **282 tests pass** (124 client, 158 view models); the 30 integration tests skip
+- `dotnet test MindWheel.Portable.slnf`: **293 tests pass** (124 client, 169 view models); the 30 integration tests skip
   unless `MINDWHEEL_ENGINE` is set. The net10.0 test projects run on the .NET 11 runtime through `RollForward=Major`.
 - **Against the real engine** (`engine/`, built with `swift build` from kb `core/` as of 2026-12-17):
   `MINDWHEEL_ENGINE=<path to mindwheel-engine> dotnet test tests/MindWheel.Integration.Tests` passes **30 of 30**. Each

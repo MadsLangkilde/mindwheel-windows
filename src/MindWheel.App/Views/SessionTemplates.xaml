@@ -323,6 +323,8 @@
                     <DropDownButton Content="Session">
                         <DropDownButton.Flyout>
                             <MenuFlyout>
+                                <MenuFlyoutItem Text="Open Pull Request in Browser" Command="{x:Bind OpenPullRequestCommand}" Visibility="{x:Bind HasPrUrl, Mode=OneWay}" />
+                                <MenuFlyoutSeparator Visibility="{x:Bind HasPrUrl, Mode=OneWay}" />
                                 <MenuFlyoutItem Text="Stop what it's doing" Command="{x:Bind StopCommand}" />
                                 <MenuFlyoutItem Text="Send the last message again" Command="{x:Bind RetryCommand}" Visibility="{x:Bind RetryInMenu}" />
                                 <MenuFlyoutItem Text="Allow what it was refused" Command="{x:Bind AllowCommand}" />
@@ -679,7 +681,7 @@
         <ContentControl Margin="{StaticResource PageMargin}" Content="{x:Bind}" ContentTemplate="{StaticResource ChatTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     </DataTemplate>
 
-    <!-- A clean row: title, state and age, chips, a badge when it needs you, a running shimmer while it works, highlighted while picked. No actions here; Open Beside and Below are in its context menu. -->
+    <!-- A clean row: title, state and age, chips, a badge when it needs you, a running shimmer while it works, highlighted while picked. No actions here; Open Beside and Below, and its pull request in the browser, are in its context menu. -->
     <DataTemplate x:Key="SessionRowTemplate" x:DataType="sessions:SessionRowItem">
         <Button Tag="OpenRow" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" BorderThickness="0"
                 Background="{x:Bind views:SessionTemplates.RowBackground(Selection.SelectedId, Key), Mode=OneWay}"
@@ -688,6 +690,8 @@
                 <MenuFlyout>
                     <MenuFlyoutItem Text="Open Beside" Tag="OpenBeside" CommandParameter="{x:Bind}" Click="OnRowMenu" />
                     <MenuFlyoutItem Text="Open Below" Tag="OpenBelow" CommandParameter="{x:Bind}" Click="OnRowMenu" />
+                    <MenuFlyoutSeparator Visibility="{x:Bind HasPrUrl}" />
+                    <MenuFlyoutItem Text="Open Pull Request in Browser" Tag="OpenPullRequest" CommandParameter="{x:Bind}" Click="OnRowMenu" Visibility="{x:Bind HasPrUrl}" />
                 </MenuFlyout>
             </Button.ContextFlyout>
             <Grid ColumnSpacing="6" RowSpacing="4">

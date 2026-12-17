@@ -237,6 +237,11 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     public bool HasPrOffer => PrOffer is not null;
     public bool PrOfferCleansUp => PrOffer?.CleanUp == true;
 
+    /// <summary>Its pull request on the web: "Open Pull Request in Browser" heads the Session menu while there is one.</summary>
+    public string? PrUrl => Session?.PrUrl;
+    public bool HasPrUrl => PrUrl is not null;
+    [RelayCommand] private void OpenPullRequest() { if (PrUrl is { } url) Services.Navigator.OpenUrl(url); }
+
     public bool IsArchived => Session?.Archived == true;
     public string? LandingTitle => Session?.Landing?.Title is { Length: > 0 } t ? t : null;
     public string? LandingDetail => Session?.Landing?.Detail;
@@ -312,7 +317,7 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     partial void OnSessionChanged(SessionInfo? value)
     {
         Notify(nameof(NeedsYou), nameof(CanTakeBack), nameof(HasAsk), nameof(AskQuestion), nameof(QueuedText), nameof(IsIncognito),
-            nameof(ShowsIncognitoSwitch), nameof(IncognitoCaption), nameof(ShowsIncognitoLine), nameof(PrOffer), nameof(HasPrOffer), nameof(PrOfferCleansUp),
+            nameof(ShowsIncognitoSwitch), nameof(IncognitoCaption), nameof(ShowsIncognitoLine), nameof(PrOffer), nameof(HasPrOffer), nameof(PrOfferCleansUp), nameof(PrUrl), nameof(HasPrUrl),
             nameof(ForeignFolder), nameof(HasForeignFolder), nameof(ForeignFolderText), nameof(HasFolderScope), nameof(AddToScopeText),
             nameof(IsArchived), nameof(HasArchiveAsk), nameof(HasTrustAsk), nameof(TrustAskTitle), nameof(TrustAskFolders), nameof(TrustAskCaption), nameof(LandingTitle), nameof(LandingDetail), nameof(FactoryLine), nameof(LimitLine), nameof(HasSuggestions), nameof(CanDismissQuestion),
             nameof(IsBackground), nameof(ShowsComposer), nameof(CanStopBackground), nameof(BackgroundText), nameof(BackgroundPrompt), nameof(HasBackgroundPrompt), nameof(ShowsBackgroundNote),
