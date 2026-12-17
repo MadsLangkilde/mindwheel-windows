@@ -52,13 +52,16 @@ public sealed partial class SessionTemplates : ResourceDictionary
         : active ? (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]
         : new SolidColorBrush(Colors.Transparent);
 
-    /// <summary>An outside session's line: the user's on the subtle card colour, Claude's on none.</summary>
-    public static Brush OutsideLineBrush(bool user) =>
-        user ? (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"] : new SolidColorBrush(Colors.Transparent);
+    /// <summary>A row of a session list: highlighted while it is the one picked (a session, or one started outside MindWheel).</summary>
+    public static Brush RowBackground(string? selected, string key) =>
+        selected == key ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"] : new SolidColorBrush(Colors.Transparent);
 
-    /// <summary>A tool call in an outside session's conversation reads quieter than what was said.</summary>
-    public static Brush OutsideLineForeground(bool tool) =>
-        (Brush)Application.Current.Resources[tool ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush"];
+    /// <summary>The Build list's filter button: filled in the accent colour while some place's sessions are hidden.</summary>
+    public static Brush FilterBackground(bool filtering) =>
+        filtering ? (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"] : new SolidColorBrush(Colors.Transparent);
+
+    public static Brush FilterForeground(bool filtering) =>
+        (Brush)Application.Current.Resources[filtering ? "TextOnAccentFillColorPrimaryBrush" : "TextFillColorPrimaryBrush"];
 
     /// <summary>A background session's note: in the caution colour while it waits for the user in Claude Code.</summary>
     public static Brush BackgroundNoteBrush(bool blocked) =>
@@ -168,13 +171,19 @@ public sealed partial class SessionTemplates : ResourceDictionary
         }
         chat.PropertyChanged += Follow;
         repeater.Unloaded += (_, _) => chat.PropertyChanged -= Follow;
-        KeepAtEnd(repeater, chat);
+        KeepAtEnd(repeater, chat.Rows);
+    }
+
+    /// <summary>An outside session's conversation stays at its newest line as lines arrive, as a session's does.</summary>
+    private void OnOutsideTranscriptLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is ItemsRepeater { DataContext: OutsideSessionViewModel outside } repeater) KeepAtEnd(repeater, outside.Rows);
     }
 
     /// Opens a conversation at its newest message and stays there as messages arrive, unless the user scrolled up.
     /// Nothing moves it while the user scrolls; following stops a real scroll away from the end and starts again only
     /// at the end, so the two never fight over the position.
-    private static void KeepAtEnd(ItemsRepeater repeater, ChatViewModel chat)
+    private static void KeepAtEnd(ItemsRepeater repeater, System.Collections.ObjectModel.ObservableCollection<ChatRowViewModel> rows)
     {
         DependencyObject? node = repeater;
         while (node is not null and not ScrollViewer) node = VisualTreeHelper.GetParent(node);
@@ -198,11 +207,11 @@ public sealed partial class SessionTemplates : ResourceDictionary
             else if (atEnd && !scrolling) ToEnd();
         }
         scroll.ViewChanged += Viewed;
-        chat.Rows.CollectionChanged += Changed;
+        rows.CollectionChanged += Changed;
         repeater.Unloaded += (_, _) =>
         {
             scroll.ViewChanged -= Viewed;
-            chat.Rows.CollectionChanged -= Changed;
+            rows.CollectionChanged -= Changed;
         };
         ToEnd();
     }

@@ -27,12 +27,12 @@ mindwheel-engine.exe  ◄── ws://127.0.0.1:<port>, token from engine.json �
 Solution files: `MindWheel.slnx` (everything; Windows), `MindWheel.Portable.slnf` (the portable layers and tests; any OS),
 `MindWheel.WindowsCheck.slnf` (portable layers plus `Platform.Windows`, compiled off Windows as a check).
 
-## What is verified on macOS (2026-12-16, .NET SDK 11.0.100)
+## What is verified on macOS (2026-12-17, .NET SDK 11.0.100)
 
-- `dotnet test MindWheel.Portable.slnf`: **272 tests pass** (122 client, 150 view models); the 27 integration tests skip
+- `dotnet test MindWheel.Portable.slnf`: **282 tests pass** (124 client, 158 view models); the 30 integration tests skip
   unless `MINDWHEEL_ENGINE` is set. The net10.0 test projects run on the .NET 11 runtime through `RollForward=Major`.
-- **Against the real engine** (`engine/`, built with `swift build` from kb `core/` as of 2026-12-16):
-  `MINDWHEEL_ENGINE=<path to mindwheel-engine> dotnet test tests/MindWheel.Integration.Tests` passes **27 of 27**. Each
+- **Against the real engine** (`engine/`, built with `swift build` from kb `core/` as of 2026-12-17):
+  `MINDWHEEL_ENGINE=<path to mindwheel-engine> dotnet test tests/MindWheel.Integration.Tests` passes **30 of 30**. Each
   test starts the engine with the shell's own locator on a throwaway knowledge base, data folder and **home folder**
   (`HOME`, `CFFIXED_USER_HOME`), with `--plugin` pointing at the kb repository next to this one (`MINDWHEEL_PLUGIN`
   overrides). The isolated home holds a **stub `claude`** (`tests/MindWheel.Integration.Tests/Stub/claude`:
@@ -55,8 +55,8 @@ Solution files: `MindWheel.slnx` (everything; Windows), `MindWheel.Portable.slnf
     `session.archive`, `assistant.open`; the Build sessions list and chat view models (send, retry, stop) on the
     stub; `factory.config.get/save/delete`, `factories.status`, `factory.board` and the factories page's board, and
     the factory editor; `projects.config.save` (new project, add and delete a scope through the Projects editor);
-    `test.detect`/`test.status` with an iOS target reporting `unavailable`; `test.sources`, `test.log` and
-    `test.remove`; `test.send` of an APK delivery; `skills.list` from the plugin; and every Build screen loading
+    `test.detect`/`test.status` with an iOS target reporting `unavailable`; `test.sources` (with `checked`, and Build waiting until it is known), `test.log` and
+    `test.remove`; `test.send` of an APK delivery; a terminal session found in a project's folder (`outside.list`), read and followed live (`outside.get`), carried on together, and what is then written in the terminal arriving as the user's own (`from.kind` `outside`); `factory.item.done`'s answer in the notice bar; `skills.list` from the plugin; and every Build screen loading
     (overview, My Work, factories, strategies, testing, backlog, pull requests, project, sessions, assistant).
 - `swift build` and `swift test` in `engine/`: **24 tests pass** (the host's restart and successor included).
 - `dotnet build MindWheel.WindowsCheck.slnf`: `MindWheel.Platform.Windows` **compiles** against the real WinRT
@@ -111,7 +111,7 @@ not compiled yet).
 |---|---|
 | Shell | Sidebar from `app.structure` with group headings and needs-you badges, Plan/Build switch, the project picker (per project "All", its scopes and combined scopes, then New Project…, New Scope…, the project's settings, Edit Projects), the open MindWheel's name, Waiting on You with its count, facts to approve, the usage button and popup, the limit bar while a usage limit holds, the update offer, notice bar and connection bar in the layout, voice/assistant/actions/settings buttons, notification-area icon. |
 | Plan | Today (tick items, morning routine, syncs), Reminders, Goals (progress, coach, status), Project (what needs you, scans, pull, sync), Sessions (by kind, Older and Archived folded, links open their screen, an Incognito switch when starting), Notes (open and filed, add to one, discuss, sort), any KB section (Inbox, Decisions, Discussions, Ideas, Research, References, Overview, custom ones) with search, tag chips, section commands and the entry editor (sharing, what its session suggested), Architecture (notes, their Mermaid diagrams in a window of their own, saved artifacts), Facts (proposed facts, graph, quiz), Proposed Facts across scopes, Follow-ups, Meetings (calendar, and every meeting's notes and summary by kind and date, editable), the Meeting companion, Backlog (proposals, implement, MindWheel's own tracker), Pull requests (votes, threads, sessions to fix). |
-| Build | Overview (my work beside the overview session), My Work, a scope's sessions and the archive (leads with helpers, new session or lead, Questions), session panes (Open Beside/Below), the chat (choice buttons, multi-choice Send, dismiss a question, questions from the overview session, queued messages, who sent a message, folded steps, day and time marks, previews in a window, find, the `/` skill list, incognito, denials with Allow, suggestions, the PR outcome's Keep/Archive/Clean Up, the usage limit line, and in the overview session and leads a Waiting on You panel docked at the top, above the input or down the right side, moved by its grip or menu and resized by its edge) with its header actions (Strategy, Test, Session), Software factories (questions, start/pause/stop, Keep Running/Stop Now while it finishes, its board with lanes, Ask MindWheel about it) and the full factory editor (with how work is delivered), Strategies, Testing (build from a session, targets with their step and Stop, builds with why one failed and what to try, Fix It in a session, the log, Fix Testing, Restart MindWheel). |
+| Build | Overview (my work beside the overview session), My Work, a scope's sessions and the archive (leads with helpers, new session or lead, Questions, the picked row highlighted; sessions started in a terminal or Claude desktop, followed live and drawn like a session, with the session reply box, and a filter beside the list's title to show or hide those from the terminal, Claude desktop or other apps, the same choice as in Settings), session panes (Open Beside/Below), the chat (choice buttons, multi-choice Send, dismiss a question, questions from the overview session, queued messages, who sent a message, folded steps, day and time marks, previews in a window, find, the `/` skill list, incognito, denials with Allow, suggestions, the PR outcome's Keep/Archive/Clean Up, the usage limit line, and in the overview session and leads a Waiting on You panel docked at the top, above the input or down the right side, moved by its grip or menu and resized by its edge) with its header actions (Strategy, Test, Session), Software factories (questions in Markdown with their previews and Dismiss: Let It Decide, Move to Done on cards in In review and Needs you, start/pause/stop, Keep Running/Stop Now while it finishes, its board with lanes, Ask MindWheel about it) and the full factory editor (with how work is delivered), Strategies, Testing (build from a session, the answer found before shown at once and Build waiting until it is known, "Builds: <target> from …" above each Build, targets with their step and Stop, builds with why one failed and what to try, older builds folded with Delete Older Builds, Fix It in a session, the log, Fix Testing, Restart MindWheel). |
 | Other | Waiting on You (every question with its buttons and a reply box, finished pull requests, factories' questions), Projects editor, Settings (Restart MindWheel, Check for Updates), Skills & Plugins (skills with drafts, plugins, MCP tools), MindWheels (switch, create), Sharing defaults, Network (the owner's side: requests, people, invitations), Onboarding, Voice, Assistant, All actions (forms from `actions.list`). |
 
 UI rules from the Mac apply: chip rows wrap whole chips (`WrapLayout`, arithmetic in `FlowLayoutMath`, tested);
@@ -125,7 +125,7 @@ lists and empty states are top-aligned; messages go in the notice bar; session a
 - **Echo cancellation** (`aec`) is not set up: capture uses the default communications endpoint as is.
 - **Phones' TLS front**: the relay (`PhoneFront`, portable) is tested with TLS on macOS; the Windows certificate store
   part (`StoreCertificateSource`, `CurrentUser\My`, non-exportable CNG key) is not run.
-- **Entry body** is plain text with a Markdown editor box; no rendered Markdown. Test deliveries for this PC open in
+- **Entry body** is plain text with a Markdown editor box. Replies and factory questions show Markdown's emphasis, code, headings, bullets and links (`MarkdownText`), not tables or images. Test deliveries for this PC open in
   the browser; a reply's previews open in a WebView2 window that `preview.get` serves.
 - **Not on Windows yet**: the guest side of Network (finding, coupling to and using another MindWheel's factories; the
   Mac does it with Bonjour and `platform.dialer`), meeting review (`meeting.get`/`review.*`), item chats (the

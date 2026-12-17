@@ -374,6 +374,95 @@ public class RealEngineBuildTests
         Assert.Contains(((MindWheel.ViewModels.Plan.BacklogViewModel)pages[5]).Items, i => i.Title == "Crash on start");
     }
 
+    /// <summary>
+    /// A session started in a terminal in a project's folder: found, read like a session and followed live while it
+    /// shows; carried on together, what is written in the terminal afterwards is the user's own (<c>from.kind</c>
+    /// <c>outside</c>), on their side with where it was written.
+    /// </summary>
+    [EngineFact]
+    public async Task AnOutsideSessionIsFollowedLiveAndWhatIsWrittenThereIsTheUsers()
+    {
+        var f = new EngineFixture();
+        await using var _ = f;
+        var cwd = Path.Combine(f.Code, "app");
+        Directory.CreateDirectory(cwd);
+        File.WriteAllText(Path.Combine(f.Kb, "kb.json"), new JsonObject
+        {
+            ["version"] = 1,
+            ["projects"] = new JsonArray(new JsonObject { ["id"] = "demo", ["title"] = "Demo", ["paths"] = new JsonArray(cwd) }),
+        }.ToJsonString());
+        var id = Guid.NewGuid().ToString();
+        var folder = Path.Combine(f.Home, ".claude", "projects", new string(cwd.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray()));
+        Directory.CreateDirectory(folder);
+        var transcript = Path.Combine(folder, id + ".jsonl");
+        string Line(string type, JsonNode content) => new JsonObject
+        {
+            ["type"] = type, ["sessionId"] = id, ["cwd"] = cwd, ["entrypoint"] = "cli",
+            ["timestamp"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"),
+            ["message"] = new JsonObject { ["role"] = type, ["content"] = content },
+        }.ToJsonString() + "\n";
+        static JsonArray Text(string t) => new(new JsonObject { ["type"] = "text", ["text"] = t });
+        File.WriteAllText(transcript, Line("user", "Fix the build") + Line("assistant", Text("**Fixed.**")));
+        await f.StartAsync();
+
+        var services = new AppServices(f.Rpc, f.Connection.Rpc.Events, new InlineDispatcher(), new Dialogs(), new NoNavigation()) { Scope = "demo" };
+        await EngineFixture.Until(() => OutsideSession.ParseList(Api(f).RunAsync("outside.list").GetAwaiter().GetResult().Data).Any(o => o.Id == id),
+            TimeSpan.FromSeconds(60), () => "outside.list never found the terminal session");
+        using var vm = new BuildSessionsViewModel(services, "Demo", "demo");
+        await vm.LoadAsync();
+        var row = Assert.Single(vm.Outside, o => o.Session.Id == id);
+        await vm.OpenOutsideCommand.ExecuteAsync(row);
+        Assert.True(row.IsSelected);
+        var detail = vm.OutsideDetail!;
+        Assert.Equal(2, detail.Rows.Count);
+        Assert.Equal("Terminal", detail.Rows[0].WrittenElsewhere);
+        Assert.Contains(detail.Rows[1].Pieces, p => p.Bold && p.Text == "Fixed.");
+
+        File.AppendAllText(transcript, Line("assistant", Text("Also ran the tests.")));
+        await EngineFixture.Until(() => detail.Rows.Count == 3, TimeSpan.FromSeconds(20), () => $"{detail.Rows.Count} rows");
+
+        await detail.TogetherCommand.ExecuteAsync(null);
+        var shared = vm.Chat?.SessionId;
+        Assert.NotNull(shared);
+        File.AppendAllText(transcript, Line("user", "Written in the terminal"));
+        await WaitForReplyAsync(f, shared!, r => r.Objects("items").Any(i => i.Str("text") == "Written in the terminal" || i.Str("body") == "Written in the terminal"));
+        using var chat = new ChatViewModel(services, shared!, space: "build");
+        await chat.LoadAsync();
+        var mine = chat.Rows.Last(r => r.IsMessage);
+        Assert.True(mine.IsUser);
+        Assert.Equal("Terminal", mine.WrittenElsewhere);
+        Assert.False(mine.IsFromSomeoneElse);
+    }
+
+    [EngineFact]
+    public async Task TestingKnowsWhatItBuildsFromAndSaysSo()
+    {
+        await using var f = await StartAsync();
+        var sources = await Api(f).TestSourcesAsync("demo");
+        Assert.NotNull(sources.Checked);
+        var vm = new TestViewModel(new AppServices(f.Rpc, f.Connection.Rpc.Events, new InlineDispatcher(), new Dialogs(), new NoNavigation()) { Scope = "demo" });
+        await vm.LoadAsync();
+        await EngineFixture.Until(() => vm.SourcesKnown, TimeSpan.FromSeconds(30));
+        Assert.Equal(sources.ChoiceTitle(null), vm.BuildsFrom);
+        Assert.Equal(TestViewModel.SourcesHelp, vm.BuildFromText);
+    }
+
+    [EngineFact]
+    public async Task MoveToDoneIsAskedOfTheEngineAndItsAnswerShows()
+    {
+        await using var f = await StartAsync();
+        var api = Api(f);
+        await SaveShopAsync(api);
+        await api.KbRunAsync(["settings", "set", "tracker.kind", "local", "--project", "web"]);
+        var id = await api.SaveFactoryAsync((await api.FactoryConfigAsync(null)).Draft.WithName("Web board").WithScopes(["web"]));
+        var services = new AppServices(f.Rpc, f.Connection.Rpc.Events, new InlineDispatcher(), new Dialogs(), new NoNavigation()) { Scope = "web" };
+        var card = new BoardCardViewModel(services, id, new BoardCard(99, "Not one of its tasks", "web", "task", "review", false, null, null) { CanFinish = true }, () => Task.CompletedTask);
+        await card.FinishCommand.ExecuteAsync(null);
+        Assert.Equal(NoticeKind.Problem, services.Notices.Kind);
+        Assert.Contains("#99", services.Notices.Text);
+        await api.DeleteFactoryAsync(id);
+    }
+
     private sealed class NoNavigation : INavigator
     {
         public void OpenSection(string sectionId) { }

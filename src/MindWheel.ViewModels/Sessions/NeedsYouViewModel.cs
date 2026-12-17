@@ -171,6 +171,22 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
         }
     }
 
+    /// <summary>Leaves what it was refused as it is (<c>session.dismiss_denials</c>): it no longer waits on the user.</summary>
+    [RelayCommand]
+    private async Task DismissDenialsAsync()
+    {
+        try
+        {
+            var outcome = await services.Api.RunAsync("session.dismiss_denials", Wire.Of(("id", Session.Id)));
+            if (!outcome.Ok && outcome.Speech.Length > 0) services.Notices.Show(outcome.Speech, NoticeKind.Problem);
+            await reload();
+        }
+        catch (Exception e)
+        {
+            services.Notices.Problem(e);
+        }
+    }
+
     [RelayCommand] private void Open() => services.Navigator.OpenSession(Session.Id);
 
     [RelayCommand]

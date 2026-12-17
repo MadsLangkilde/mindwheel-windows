@@ -42,6 +42,7 @@
             </StackPanel>
             <Border Style="{StaticResource Card}" Visibility="{x:Bind IsBubble}"
                     HorizontalAlignment="{x:Bind views:SessionTemplates.SideOf(IsUser)}" MaxWidth="760"
+                    ToolTipService.ToolTip="{x:Bind ElsewhereTooltip}"
                     Opacity="{x:Bind views:SessionTemplates.PendingOpacity(IsPending)}"
                     BorderBrush="{x:Bind views:SessionTemplates.MatchBrush(IsMatch, IsCurrentMatch), Mode=OneWay}">
                 <StackPanel Spacing="4">
@@ -678,9 +679,10 @@
         <ContentControl Margin="{StaticResource PageMargin}" Content="{x:Bind}" ContentTemplate="{StaticResource ChatTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     </DataTemplate>
 
-    <!-- A clean row: title, state and age, chips, a badge when it needs you, a running shimmer while it works. No actions here; Open Beside and Below are in its context menu. -->
+    <!-- A clean row: title, state and age, chips, a badge when it needs you, a running shimmer while it works, highlighted while picked. No actions here; Open Beside and Below are in its context menu. -->
     <DataTemplate x:Key="SessionRowTemplate" x:DataType="sessions:SessionRowItem">
-        <Button Tag="OpenRow" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"
+        <Button Tag="OpenRow" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" BorderThickness="0"
+                Background="{x:Bind views:SessionTemplates.RowBackground(Selection.SelectedId, Key), Mode=OneWay}"
                 Margin="{x:Bind views:SessionTemplates.Indent(Indent)}" Padding="8,8">
             <Button.ContextFlyout>
                 <MenuFlyout>
@@ -792,9 +794,10 @@
     </DataTemplate>
 
     <!-- ============ Build → a scope's sessions, or the archive ============ -->
-    <!-- A session started outside MindWheel: where it was started and when it was last active. -->
+    <!-- A session started outside MindWheel: where it was started and when it was last active; highlighted while picked, like a session row. -->
     <DataTemplate x:Key="OutsideRowTemplate" x:DataType="sessions:OutsideRowItem">
-        <Button Tag="OpenOutside" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="8,8"
+        <Button Tag="OpenOutside" Click="OnCommand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" BorderThickness="0" Padding="8,8"
+                Background="{x:Bind views:SessionTemplates.RowBackground(Selection.SelectedId, Key), Mode=OneWay}"
                 ToolTipService.ToolTip="Started outside MindWheel. Open it to read it, work on it together, or take it over.">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -810,7 +813,7 @@
         </Button>
     </DataTemplate>
 
-    <!-- An outside session opened: what was said, Work on It Together, Take It Over, Ignore, and a reply box that works on it together. -->
+    <!-- An outside session opened: what is said in it, followed live, Work on It Together, Take It Over, Ignore, and the session reply box that works on it together. -->
     <DataTemplate x:Key="OutsideSessionTemplate" x:DataType="sessions:OutsideSessionViewModel">
         <Grid RowSpacing="8">
             <Grid.RowDefinitions>
@@ -833,25 +836,17 @@
                 <TextBlock Style="{StaticResource ErrorLine}" Text="{x:Bind Error, Mode=OneWay}" Visibility="{x:Bind views:Ui.VisibleText(Error), Mode=OneWay}" />
                 <TextBlock Style="{StaticResource EmptyState}" Text="{x:Bind EmptyText}" Visibility="{x:Bind IsEmpty, Mode=OneWay}" />
             </StackPanel>
+            <!-- Followed live, drawn like a session: the user's words on the right with where they were written, replies, folded steps, days and times. -->
             <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                <ItemsRepeater ItemsSource="{x:Bind Lines}">
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="proto:OutsideLine">
-                            <Border Style="{StaticResource Card}" Margin="0,0,0,6"
-                                    Background="{x:Bind views:SessionTemplates.OutsideLineBrush(IsUser)}">
-                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" IsTextSelectionEnabled="True"
-                                           Foreground="{x:Bind views:SessionTemplates.OutsideLineForeground(IsTool)}" />
-                            </Border>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
+                <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource ChatRowTemplate}" Loaded="OnOutsideTranscriptLoaded" />
             </ScrollViewer>
+            <!-- The same box as under every session; writing here works on it together. -->
             <Grid Grid.Row="2" ColumnSpacing="6">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox PlaceholderText="Write to it here to work on it together…" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200"
+                <TextBox PlaceholderText="{x:Bind Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200" IsReadOnly="{x:Bind IsLimited, Mode=OneWay}"
                          Text="{x:Bind Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendCommand}" IsEnabled="{x:Bind CanSend, Mode=OneWay}" VerticalAlignment="Bottom" />
             </Grid>
@@ -866,7 +861,36 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Style="{StaticResource PageTitle}" Text="{x:Bind Title}" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource PageTitle}" Text="{x:Bind Title}" />
+                    <!-- Which places' sessions show beside MindWheel's own: the same choice as in Settings. -->
+                    <Button Grid.Column="1" VerticalAlignment="Center" Visibility="{x:Bind OffersSourceFilter, Mode=OneWay}"
+                            Background="{x:Bind views:SessionTemplates.FilterBackground(HidesASource), Mode=OneWay}"
+                            ToolTipService.ToolTip="Show or hide sessions started in the terminal, Claude desktop or other apps"
+                            AutomationProperties.Name="Show sessions">
+                        <FontIcon Glyph="&#xE71C;" FontSize="14" Foreground="{x:Bind views:SessionTemplates.FilterForeground(HidesASource), Mode=OneWay}" />
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Spacing="4" MaxWidth="300">
+                                    <TextBlock Style="{StaticResource SectionHeader}" Margin="0,0,0,4" Text="Show sessions" />
+                                    <CheckBox IsChecked="{x:Bind ShowsTerminal, Mode=TwoWay}">
+                                        <TextBlock Text="From the terminal" TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <CheckBox IsChecked="{x:Bind ShowsDesktop, Mode=TwoWay}">
+                                        <TextBlock Text="From Claude desktop" TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <CheckBox IsChecked="{x:Bind ShowsOther, Mode=TwoWay}">
+                                        <TextBlock Text="From other apps (editor extensions and others)" TextWrapping="Wrap" />
+                                    </CheckBox>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
                 <StackPanel Grid.Row="1" Spacing="4">
                     <StackPanel Spacing="4" Visibility="{x:Bind CanStart}">
                         <TextBox PlaceholderText="Describe the work" AcceptsReturn="True" TextWrapping="Wrap" Text="{x:Bind Brief, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />

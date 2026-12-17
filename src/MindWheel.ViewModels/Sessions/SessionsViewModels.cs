@@ -8,12 +8,25 @@ using MindWheel.ViewModels.Infrastructure;
 
 namespace MindWheel.ViewModels.Sessions;
 
+/// <summary>Which row of a session list is picked: rows share one, so the picked one highlights as soon as it is clicked.</summary>
+public sealed partial class RowSelection : ObservableObject
+{
+    /// <summary>For rows outside a list: nothing is ever picked.</summary>
+    public static readonly RowSelection None = new();
+
+    /// <summary>A session's id, or <c>outside:</c> and the id for a session started outside MindWheel.</summary>
+    [ObservableProperty] private string? _selectedId;
+}
+
 /// <summary>
 /// A clean session row: title, a line of state, chips (incognito, a limit, where its code is), and a running
-/// shimmer while it works. No actions on the row.
+/// shimmer while it works. No actions on the row. The picked one is highlighted.
 /// </summary>
 public sealed record SessionRowItem(SessionInfo Session, int Indent, string Subtitle)
 {
+    public RowSelection Selection { get; init; } = RowSelection.None;
+    public string Key => Session.Id;
+    public bool IsSelected => Selection.SelectedId == Key;
     public string Title => Session.Title;
     public bool NeedsYou => Session.NeedsYou;
     /// <summary>Done and waiting only to be archived or kept: marked "Can be archived" on its row.</summary>
@@ -70,15 +83,24 @@ public abstract partial class SessionListViewModel : PageViewModel
     protected void Recall()
     {
         if (Services.Memory.Get<IReadOnlyList<SessionGroupItem>>(MemoryKey) is not { } last) return;
-        Replace(Groups, last);
+        Replace(Groups, Picked(last));
         ShowRemembered();
     }
 
     protected void ShowGroups(IReadOnlyList<SessionGroupItem> groups)
     {
-        Replace(Groups, groups);
-        Services.Memory.Set(MemoryKey, groups);
+        var picked = Picked(groups);
+        Replace(Groups, picked);
+        Services.Memory.Set(MemoryKey, picked);
     }
+
+    /// <summary>Which row is picked, shared by every row of this list.</summary>
+    public RowSelection Selection { get; } = new();
+
+    partial void OnSelectedIdChanged(string? value) => Selection.SelectedId = value;
+
+    private IReadOnlyList<SessionGroupItem> Picked(IReadOnlyList<SessionGroupItem> groups) =>
+        groups.Select(g => g with { Rows = g.Rows.Select(r => r with { Selection = Selection }).ToList() }).ToList();
 
     public void Open(SessionInfo s)
     {
@@ -245,13 +267,65 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
     public string OutsideHeader => $"Started outside MindWheel · {Outside.Count}";
     public string IgnoredHeader => $"Ignored · {Ignored.Count}";
 
+    /// <summary>
+    /// The list's filter: which places' sessions show beside MindWheel's own (<c>outside.source</c>), the same choice
+    /// as in Settings. Offered once the engine answered <c>outside.list</c> with its sources.
+    /// </summary>
+    [ObservableProperty] private bool _showsTerminal = true;
+    [ObservableProperty] private bool _showsDesktop = true;
+    [ObservableProperty] private bool _showsOther = true;
+    [ObservableProperty] private bool _offersSourceFilter;
+    /// <summary>Some place's sessions are hidden: the filter button is filled.</summary>
+    public bool HidesASource => !(ShowsTerminal && ShowsDesktop && ShowsOther);
+    private bool _readingSources;
+
+    partial void OnShowsTerminalChanged(bool value) => SourceChanged("terminal", value);
+    partial void OnShowsDesktopChanged(bool value) => SourceChanged("desktop", value);
+    partial void OnShowsOtherChanged(bool value) => SourceChanged("other", value);
+
+    private void SourceChanged(string origin, bool shown)
+    {
+        OnPropertyChanged(nameof(HidesASource));
+        if (_readingSources) return;
+        if (!shown)
+        {
+            Replace(Outside, Outside.Where(r => r.Session.Origin != origin).ToList());
+            Replace(Ignored, Ignored.Where(r => r.Session.Origin != origin).ToList());
+            OutsideListChanged();
+        }
+        _ = WriteSourceAsync(origin, shown);
+    }
+
+    private int _sourceWrites;
+
+    private async Task WriteSourceAsync(string origin, bool shown)
+    {
+        _sourceWrites++;
+        try
+        {
+            await RunActionAsync("outside.source", Wire.Of(("origin", origin), ("shown", shown)), reload: false, announce: false);
+        }
+        finally
+        {
+            _sourceWrites--;
+        }
+    }
+
+    private bool Shows(string origin) => origin switch
+    {
+        "terminal" => ShowsTerminal,
+        "desktop" => ShowsDesktop,
+        _ => ShowsOther,
+    };
+
     /// <summary>The outside session on show beside the list, instead of a chat.</summary>
     [ObservableProperty] private OutsideSessionViewModel? _outsideDetail;
     public bool HasDetail => Chat is not null || OutsideDetail is not null;
     public bool ShowsOutside => OutsideDetail is not null && Chat is null;
 
-    partial void OnOutsideDetailChanged(OutsideSessionViewModel? value)
+    partial void OnOutsideDetailChanged(OutsideSessionViewModel? oldValue, OutsideSessionViewModel? newValue)
     {
+        if (oldValue is not null && !ReferenceEquals(oldValue, newValue)) oldValue.Dispose();
         OnPropertyChanged(nameof(HasDetail));
         OnPropertyChanged(nameof(ShowsOutside));
     }
@@ -271,15 +345,38 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
         {
             var r = await Api.RunAsync("outside.list");
             found = r.Ok ? OutsideSession.ParseList(r.Data) : [];
+            if (r.Ok && r.Data.ContainsKey("sources") && _sourceWrites == 0) ReadSources(r.Data.Strings("sources"));
         }
         catch
         {
             found = [];
         }
         var now = Services.Time.GetUtcNow();
-        var mine = found.Where(o => string.IsNullOrEmpty(_scopeId) || o.Scope == _scopeId).ToList();
-        Replace(Outside, mine.Where(o => !o.Ignored).Select(o => OutsideRowItem.Of(o, now)).ToList());
-        Replace(Ignored, mine.Where(o => o.Ignored).Select(o => OutsideRowItem.Of(o, now)).ToList());
+        // The engine looks again after a source changes; until then its list may still hold the hidden place's.
+        var mine = found.Where(o => (string.IsNullOrEmpty(_scopeId) || o.Scope == _scopeId) && (!OffersSourceFilter || Shows(o.Origin))).ToList();
+        Replace(Outside, mine.Where(o => !o.Ignored).Select(o => OutsideRowItem.Of(o, now) with { Selection = Selection }).ToList());
+        Replace(Ignored, mine.Where(o => o.Ignored).Select(o => OutsideRowItem.Of(o, now) with { Selection = Selection }).ToList());
+        OutsideListChanged();
+    }
+
+    private void ReadSources(IReadOnlyList<string> on)
+    {
+        _readingSources = true;
+        try
+        {
+            ShowsTerminal = on.Contains("terminal");
+            ShowsDesktop = on.Contains("desktop");
+            ShowsOther = on.Contains("other");
+            OffersSourceFilter = true;
+        }
+        finally
+        {
+            _readingSources = false;
+        }
+    }
+
+    private void OutsideListChanged()
+    {
         OnPropertyChanged(nameof(HasOutside));
         OnPropertyChanged(nameof(HasIgnored));
         OnPropertyChanged(nameof(OutsideHeader));
@@ -291,7 +388,6 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
     {
         SelectedId = "outside:" + row.Session.Id;
         Chat = null;
-        OutsideDetail?.Dispose();
         OutsideDetail = new OutsideSessionViewModel(Services, row.Session, opened: s =>
         {
             OutsideDetail = null;
@@ -299,6 +395,7 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
             _ = LoadAsync();
         }, changed: () => _ = LoadOutsideAsync());
         await OutsideDetail.LoadAsync();
+        OutsideDetail?.Follow();
     }
 
     protected override string MemoryKey => $"sessions.build|{_scopeId}|{_archived}|{_questions}";
@@ -350,6 +447,12 @@ public sealed partial class BuildSessionsViewModel : SessionListViewModel
             Brief = "";
             if (outcome.Data.Text("id") is { } id) Open(new SessionInfo(id, text, "build", AsLead ? "lead" : "solo", "working", true, 0, 1, scope));
         }
+    }
+
+    public override void Dispose()
+    {
+        OutsideDetail?.Dispose();
+        base.Dispose();
     }
 }
 

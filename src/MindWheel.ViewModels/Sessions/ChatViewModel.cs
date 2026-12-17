@@ -38,13 +38,18 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     public bool IsLimit => Row.Kind == "limit";
     public bool IsError => Row.Kind == "error";
     public bool IsMessage => Row.Kind == "message";
-    public bool IsFromSomeoneElse => Row.From is not null;
+    /// <summary>Sent by someone else (a session, the app, a person): on the left, folded. The user's words from the terminal or Claude desktop aren't.</summary>
+    public bool IsFromSomeoneElse => Row.From is { IsOutside: false };
+    /// <summary>Where the user wrote it when not here ("Terminal", "Claude desktop"): their bubble, with "From Terminal" on it.</summary>
+    public string? WrittenElsewhere => Row.WrittenElsewhere;
+    public string? ElsewhereTooltip => WrittenElsewhere is { } place ? $"You wrote this in {place}, where this session was started" : null;
     public bool IsPending => Row.Pending;
     /// <summary>A question the user dismissed: small and greyed out, condensed, instead of the whole reply.</summary>
     public bool IsDismissed => Row.Dismissed;
     public bool IsBubble => (IsMessage || IsLimit || IsError) && !IsDismissed;
     /// <summary>Web addresses in it are links (a message of the user's, or a reply).</summary>
-    public IReadOnlyList<TextPiece> Pieces => TextLinks.Split(Row.Text);
+    /// <summary>Replies are Markdown (emphasis, code, links); the user's own words stay as written, their web addresses links.</summary>
+    public IReadOnlyList<TextPiece> Pieces => IsUser ? TextLinks.Split(Row.Text) : MarkdownText.Pieces(Row.Text);
     public const string DismissedTitle = "You dismissed this question";
     public const string WaitingTitle = "Waiting for this turn to end";
     public const string TakeBackTitle = "Cancel and Edit";
@@ -55,10 +60,10 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     public string RetryTooltip => WaitsForConnection ? "Carry on where it was" : "Send your last message again";
     public const string TakeBackTooltip = "Take this message back (Esc): it returns to the box below to change. If Claude has started on it, it stops.";
     public string RoleTitle => Row.From is { } f ? CrewMessage.KindTitle(f, Row.Spoken) : IsUser ? (Row.Spoken ? "You, out loud" : "You") : Row.Role == "assistant" ? "Claude" : "";
-    public string SenderGlyph => Row.From is { } f ? CrewMessage.Glyph(f.Kind) : "";
+    public string SenderGlyph => Row.From is { } f ? f.IsOutside ? CrewMessage.OutsideGlyph(f.Name) : CrewMessage.Glyph(f.Kind) : "";
     public string FoldedText => CrewMessage.Preview(Row.Text);
-    public bool ShowsFull => Row.From is null || IsExpanded;
-    public bool ShowsFolded => Row.From is not null && !IsExpanded;
+    public bool ShowsFull => !IsFromSomeoneElse || IsExpanded;
+    public bool ShowsFolded => IsFromSomeoneElse && !IsExpanded;
     public string? Day => Row.Day;
     public string? Time => Row.Time;
     public string StepsTitle => Row.StepsTitle;
@@ -421,7 +426,7 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
         var rows = TranscriptRows.Build(items, Services.Time.GetUtcNow()).Select(r => new ChatRowViewModel(r) { IsExpanded = expanded.Contains(r.Index) }).ToList();
         if (question is not null && rows.FirstOrDefault(r => r.IsMessage && r.Row.Index == question.Index) is { } asking) asking.Ask(Choices.ToList(), IsMultiChoice);
         Replace(Rows, rows);
-        if (CanTakeBack && Rows.LastOrDefault(r => r.IsUser && r.IsMessage) is { } last)
+        if (CanTakeBack && Rows.LastOrDefault(r => r.IsUser && r.IsMessage && r.WrittenElsewhere is null) is { } last)
         {
             last.ShowsTakeBack = true;
             last.WaitsForTurn = Session?.Queued > 0;

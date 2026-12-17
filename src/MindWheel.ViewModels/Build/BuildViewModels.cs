@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MindWheel.Client.Json;
 using MindWheel.Client.Protocol;
+using MindWheel.Client.Structure;
 using MindWheel.ViewModels.Infrastructure;
 using MindWheel.ViewModels.Sessions;
 
@@ -139,6 +140,20 @@ public sealed partial class FactoryQuestionViewModel(Factory factory, FactoryQue
     public Factory Factory { get; } = factory;
     public FactoryQuestion Question { get; } = question;
     [ObservableProperty] private string _answer = "";
+
+    /// <summary>The question as Markdown, its links clickable.</summary>
+    public IReadOnlyList<TextPiece> Pieces => MarkdownText.Pieces(Question.Text);
+
+    /// <summary>What the question shows to look at (its card's <c>waits.previews</c> on the factory's board).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPreviews), nameof(PreviewsLine), nameof(PreviewTitles))] private ChoicePreviews? _previews;
+    public bool HasPreviews => Previews is not null;
+    public string PreviewsLine => Previews?.Titles.Count is 1 ? "1 option to look at" : $"{Previews?.Titles.Count ?? 0} options to look at";
+    public IReadOnlyList<string> PreviewTitles => Previews?.Titles ?? [];
+
+    public const string DismissTitle = "Dismiss: Let It Decide";
+    public const string DismissTooltip = "Stop asking you: the session makes the reasonable choice and notes the assumption";
+    public const string ReviewTitle = "Review Options";
+    public const string ReviewTooltip = "Flip through the options and zoom in, in a window of their own";
 }
 
 /// <summary>A factory on the list: its lanes in numbers, what's in main, and the sessions the user started about it.</summary>
@@ -233,6 +248,7 @@ public sealed partial class FactoriesViewModel : PageViewModel
         }
         Remember();
         await board;
+        await LookUpPreviewsAsync();
     }
 
     private bool _listed;
@@ -243,6 +259,50 @@ public sealed partial class FactoriesViewModel : PageViewModel
         Replace(Factories, factories);
         Replace(Rows, rows);
         Replace(Questions, factories.SelectMany(f => f.Questions.Select(q => new FactoryQuestionViewModel(f, q))));
+        AttachPreviews();
+    }
+
+    /// <summary>
+    /// A question's things to look at come with its card on the factory's board (<c>waits.previews</c>): from the board
+    /// shown last, then from a fresh look at the boards of factories that ask something.
+    /// </summary>
+    private void AttachPreviews()
+    {
+        foreach (var f in Questions.Select(q => q.Factory.Id).Distinct().ToList())
+        {
+            if (Services.Memory.Get<FactoryBoard>(BoardKey(f)) is { } known) AttachPreviews(f, known);
+        }
+    }
+
+    private void AttachPreviews(string factory, FactoryBoard board)
+    {
+        var previews = board.Lanes.SelectMany(l => l.Cards)
+            .Where(c => c.Question is not null && c.Waits?.Previews is not null)
+            .ToDictionary(c => c.Question!, c => c.Waits!.Previews!);
+        foreach (var q in Questions.Where(q => q.Factory.Id == factory))
+            if (previews.TryGetValue(q.Question.Id, out var p)) q.Previews = p;
+    }
+
+    /// <summary>Questions whose factory's board was looked at for them: each once.</summary>
+    private readonly HashSet<string> _previewsLookedUp = [];
+
+    private async Task LookUpPreviewsAsync()
+    {
+        var ask = Questions.Where(q => q.Previews is null && _previewsLookedUp.Add(q.Question.Id)).Select(q => q.Factory.Id).Distinct().ToList();
+        foreach (var f in ask)
+        {
+            if (BoardFactory?.Id == f) continue;
+            try
+            {
+                var board = await Api.FactoryBoardAsync(f, false);
+                Services.Memory.Set(BoardKey(f), board);
+                AttachPreviews(f, board);
+            }
+            catch (Exception)
+            {
+                // The question shows without them.
+            }
+        }
     }
 
     private void Remember()
@@ -308,6 +368,7 @@ public sealed partial class FactoriesViewModel : PageViewModel
             Board = board;
             ShowLanes(f.Id, board.Lanes);
             Services.Memory.Set(BoardKey(f.Id), board);
+            AttachPreviews(f.Id, board);
         }
         catch (Exception e)
         {
@@ -396,7 +457,14 @@ public sealed partial class FactoriesViewModel : PageViewModel
         await AnswerAsync(p.Question);
     }
 
+    /// <summary>Dismiss: Let It Decide. The session makes the reasonable choice and notes the assumption.</summary>
     [RelayCommand] private Task LetItDecideAsync(FactoryQuestionViewModel q) => RunActionAsync("factory.question.skip", Wire.Of(("question", q.Question.Id)));
+
+    [RelayCommand]
+    private void OpenQuestionPreviews(FactoryQuestionViewModel q)
+    {
+        if (q.Previews is { } p) Services.Navigator.OpenPreview(p.Id, "index.html", "Options");
+    }
 }
 
 /// <summary>Strategies: built-in, the user's own, and changed built-ins; read, write, delete, draft one with the brain.</summary>
@@ -475,6 +543,25 @@ public sealed partial class StrategiesViewModel : PageViewModel
 
 public sealed record BuildSource(string? Session, string Title);
 
+/// <summary>A target on the Testing screen: what its build is made from, and whether it can build yet.</summary>
+public sealed partial class TestTargetCard(TestTarget target) : ObservableObject
+{
+    public TestTarget Target { get; } = target;
+    /// <summary>"Builds: Android app from the latest main"; empty until what it can build from is known.</summary>
+    [ObservableProperty] private string _buildsLine = "";
+    [ObservableProperty] private bool _canBuild;
+    [ObservableProperty] private string _buildTooltip = "";
+    public bool ShowsBuildsLine => BuildsLine.Length > 0 && !Target.IsBuilding;
+    partial void OnBuildsLineChanged(string value) => OnPropertyChanged(nameof(ShowsBuildsLine));
+
+    public void Update(string? from)
+    {
+        BuildsLine = from is null ? "" : $"Builds: {Target.Title} from {from}";
+        CanBuild = Target.CanDeliver && from is not null;
+        BuildTooltip = from is null ? "Wait until MindWheel knows what it can build from" : Target.CanDeliver ? "Build, test and deliver it now" : Target.Unavailable ?? "Finish the checklist first";
+    }
+}
+
 /// <summary>One thing to try for a failed build: <c>retry</c>, <c>repair</c> or <c>restart</c>.</summary>
 public sealed record DeliveryFix(DeliveryRow Row, string Fix, string Title);
 
@@ -526,6 +613,7 @@ public sealed partial class TestViewModel : PageViewModel
     public TestViewModel(AppServices services) : base(services, "Testing")
     {
         ReloadOn("index.changed");
+        if (Services.Memory.Get<TestSources>(SourcesKey) is { } known) ShowSources(known);
         On("test.delivery", e =>
         {
             var d = Delivery.Parse(e.Data);
@@ -545,6 +633,8 @@ public sealed partial class TestViewModel : PageViewModel
     public const string TroubleshootingText = "When builds hang or tools seem missing: stop what hangs, read this PC's settings again and look at its tools again.";
 
     public ObservableCollection<TestTarget> Targets { get; } = [];
+    /// <summary>The targets as the screen shows them, each with what its build is made from.</summary>
+    public ObservableCollection<TestTargetCard> Cards { get; } = [];
     public ObservableCollection<CompatibilityFinding> Findings { get; } = [];
     public ObservableCollection<DeliveryRow> Deliveries { get; } = [];
     public ObservableCollection<BuildSource> Sources { get; } = [];
@@ -562,10 +652,91 @@ public sealed partial class TestViewModel : PageViewModel
     public override bool IsEmpty => Targets.Count == 0 && Deliveries.Count == 0;
     public override string EmptyText => "Nothing to test found in this project yet. Look again, or check this PC's tools.";
 
-    /// <summary>The newest builds; older ones fold into Earlier builds (at most eight).</summary>
-    public IReadOnlyList<DeliveryRow> Recent => Deliveries.Take(4).ToList();
-    public IReadOnlyList<DeliveryRow> Earlier => Deliveries.Skip(4).Take(8).ToList();
-    public bool HasEarlier => Deliveries.Count > 4;
+    /// <summary>Each target's latest build; every build before those folds into Older builds (closed at first).</summary>
+    public IReadOnlyList<DeliveryRow> Recent
+    {
+        get
+        {
+            var latest = Latest();
+            return Deliveries.Where(d => latest.Contains(d.Delivery.Id)).ToList();
+        }
+    }
+
+    public IReadOnlyList<DeliveryRow> Older
+    {
+        get
+        {
+            var latest = Latest();
+            return Deliveries.Where(d => !latest.Contains(d.Delivery.Id)).ToList();
+        }
+    }
+
+    public bool HasOlder => Older.Count > 0;
+    public string OlderHeader => $"Older builds · {Older.Count}";
+    /// <summary>Older builds that can go: all but those still building.</summary>
+    public IReadOnlyList<DeliveryRow> RemovableOlder => Older.Where(d => !d.IsBuilding).ToList();
+    public bool CanDeleteOlder => RemovableOlder.Count > 0;
+    public const string DeleteOlderTitle = "Delete Older Builds";
+    public string DeleteOlderTooltip => $"Remove the {RemovableOlder.Count} older builds and their files, here and on the phones";
+
+    private HashSet<string> Latest() =>
+        Targets.Select(t => Deliveries.FirstOrDefault(d => d.Delivery.Target == t.Id)?.Delivery.Id).OfType<string>().ToHashSet();
+
+    // Build from: what the engine found to build from, cached, shown at once and looked up again behind it.
+    private TestSources? _sources;
+    private string? _picked;
+    private bool _showingSources;
+    private bool _lookingUp;
+    private string SourcesKey => "test.sources|" + Scope;
+
+    /// <summary>What a build can be made from is known (cached or looked up): until then Build waits.</summary>
+    [ObservableProperty] private bool _sourcesKnown;
+    /// <summary>A look-up runs: a small spinner beside Build from.</summary>
+    [ObservableProperty] private bool _sourcesLoading;
+
+    public const string SourcesPending = "Looking up the branches and sessions you can build… Building waits until this is known.";
+    public const string SourcesHelp = "Build the latest main, or the version a Build session works on in a copy of its own.";
+    public string BuildFromText => SourcesKnown ? SourcesHelp : SourcesPending;
+    /// <summary>What a build is made from now, in words: "the latest main", or "“Dark mode” on feature/dark".</summary>
+    public string? BuildsFrom => SourcesKnown ? _sources?.ChoiceTitle(Source?.Session) ?? "the project's own copy" : null;
+
+    partial void OnSourcesKnownChanged(bool value)
+    {
+        OnPropertyChanged(nameof(BuildFromText));
+        UpdateCards();
+    }
+
+    partial void OnSourceChanged(BuildSource? value)
+    {
+        if (!_showingSources && value is not null) _picked = value.Session;
+        UpdateCards();
+    }
+
+    private void UpdateCards()
+    {
+        OnPropertyChanged(nameof(BuildsFrom));
+        foreach (var c in Cards) c.Update(BuildsFrom);
+    }
+
+    private void ShowSources(TestSources s)
+    {
+        _sources = s;
+        var list = new List<BuildSource> { new(null, s.LocalTitle) };
+        list.AddRange(s.Sessions.Select(x => new BuildSource(x.Id, x.Branch is { } b ? $"“{x.Title}” ({b.Split('/').Last()})" : $"“{x.Title}”")));
+        _showingSources = true;
+        try
+        {
+            Replace(Sources, list);
+            Source = Sources.FirstOrDefault(x => x.Session == _picked) ?? Sources.FirstOrDefault();
+            if (Source?.Session != _picked) _picked = null;
+        }
+        finally
+        {
+            _showingSources = false;
+        }
+        SourcesKnown = true;
+        UpdateCards();
+    }
     public bool ShowsLog => Log is not null;
     public bool CanRepair => Services.Has("testStop");
 
@@ -574,8 +745,12 @@ public sealed partial class TestViewModel : PageViewModel
     private void Notify()
     {
         OnPropertyChanged(nameof(Recent));
-        OnPropertyChanged(nameof(Earlier));
-        OnPropertyChanged(nameof(HasEarlier));
+        OnPropertyChanged(nameof(Older));
+        OnPropertyChanged(nameof(HasOlder));
+        OnPropertyChanged(nameof(OlderHeader));
+        OnPropertyChanged(nameof(RemovableOlder));
+        OnPropertyChanged(nameof(CanDeleteOlder));
+        OnPropertyChanged(nameof(DeleteOlderTooltip));
         OnPropertyChanged(nameof(IsEmpty));
     }
 
@@ -583,6 +758,8 @@ public sealed partial class TestViewModel : PageViewModel
     {
         var status = await Api.TestStatusAsync(Scope);
         Replace(Targets, status.Targets);
+        Replace(Cards, status.Targets.Select(t => new TestTargetCard(t)));
+        UpdateCards();
         Replace(Findings, status.Compatibility.Findings);
         CompatibilityChecked = status.Compatibility.Checked;
         CompatibilityGood = status.Compatibility.Good;
@@ -591,23 +768,33 @@ public sealed partial class TestViewModel : PageViewModel
         var now = Services.Time.GetUtcNow();
         Replace(Deliveries, status.Deliveries.Select(d => new DeliveryRow(d, now)));
         Notify();
-        if (Sources.Count == 0) _ = LoadSourcesAsync();
+        _ = LoadSourcesAsync();
     }
 
+    /// <summary>
+    /// What a build can be made from (<c>test.sources</c>; the engine reuses a look-up for 30 s): the answer found
+    /// before shows at once, this one replaces it. Without any answer, Build waits.
+    /// </summary>
     private async Task LoadSourcesAsync()
     {
+        if (_lookingUp) return;
+        _lookingUp = true;
+        SourcesLoading = true;
         try
         {
             var s = await Api.TestSourcesAsync(Scope);
-            var list = new List<BuildSource> { new(null, s.LocalTitle) };
-            list.AddRange(s.Sessions.Select(x => new BuildSource(x.Id, x.Branch is { } b ? $"“{x.Title}” ({b.Split('/').Last()})" : $"“{x.Title}”")));
-            Replace(Sources, list);
+            Services.Memory.Set(SourcesKey, s);
+            ShowSources(s);
         }
         catch (Exception)
         {
-            Replace(Sources, [new BuildSource(null, "The project's own copy")]);
+            if (!SourcesKnown) ShowSources(new TestSources("The project's own copy", null, false, []));
         }
-        Source ??= Sources.FirstOrDefault();
+        finally
+        {
+            _lookingUp = false;
+            SourcesLoading = false;
+        }
     }
 
     public static string ChecklistMark(string status) => status switch
@@ -641,6 +828,37 @@ public sealed partial class TestViewModel : PageViewModel
     }
 
     [RelayCommand] private Task StopAsync(TestTarget t) => RunActionAsync("test.stop", Wire.Of(("target", t.Id), ("scope", Scope)));
+
+    /// <summary>A target card's Build: only once what it builds from is known.</summary>
+    [RelayCommand] private Task DeliverTargetAsync(TestTargetCard c) => c.CanBuild || c.Target.Unavailable is not null ? DeliverAsync(c.Target) : Task.CompletedTask;
+    [RelayCommand] private Task StopTargetAsync(TestTargetCard c) => StopAsync(c.Target);
+    [RelayCommand] private Task ShowTargetOutputAsync(TestTargetCard c) => ShowOutputAsync(c.Target);
+
+    /// <summary>Delete Older Builds: every older build but those still building, after asking once.</summary>
+    [RelayCommand]
+    private async Task DeleteOlderAsync()
+    {
+        var removable = RemovableOlder;
+        if (removable.Count == 0) return;
+        var n = removable.Count;
+        if (!await Services.Dialogs.ConfirmAsync($"Delete {n} older build{(n == 1 ? "" : "s")}?", "Delete", detail: "Their files go too. The latest build of each app stays.")) return;
+        var removed = 0;
+        foreach (var row in removable)
+        {
+            try
+            {
+                await Api.TestRemoveAsync(row.Delivery.Id);
+                Deliveries.Remove(row);
+                removed++;
+            }
+            catch (Exception e)
+            {
+                Services.Notices.Problem(e);
+            }
+        }
+        Notify();
+        if (removed > 0) Services.Notices.Show(removed == 1 ? "Deleted 1 older build." : $"Deleted {removed} older builds.", NoticeKind.Success);
+    }
 
     /// <summary>Fix Testing: stops what hangs and looks at the tools again; says what it did.</summary>
     [RelayCommand]

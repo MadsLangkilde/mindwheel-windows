@@ -337,3 +337,30 @@ public class StructureTests
         Assert.False(log.IsBehind(3));
     }
 }
+
+public sealed class MarkdownTextTests
+{
+    [Fact]
+    public void EmphasisCodeLinksAndBulletsBecomeStyledPieces()
+    {
+        var pieces = MindWheel.Client.Structure.MarkdownText.Pieces("# Plan\n- **Bold** and *soft* with `code`\nSee [docs](https://example.invalid/d) or www.example.invalid, not [a file](mock.png).\n```\nlet x = 1\n```");
+        Assert.Contains(pieces, p => p.Bold && p.Text == "Plan");
+        Assert.Contains(pieces, p => p.Text.Contains("• "));
+        Assert.Contains(pieces, p => p.Bold && p.Text == "Bold");
+        Assert.Contains(pieces, p => p.Italic && p.Text == "soft");
+        Assert.Contains(pieces, p => p.Code && p.Text == "code");
+        Assert.Contains(pieces, p => p.Text == "docs" && p.Link?.Host == "example.invalid");
+        Assert.Contains(pieces, p => p.Link?.ToString() == "https://www.example.invalid/");
+        Assert.Contains(pieces, p => p.Text.Contains("a file") && p.Link is null);
+        Assert.Contains(pieces, p => p.Code && p.Text == "let x = 1");
+        Assert.DoesNotContain(pieces, p => p.Text.Contains("**") || p.Text.Contains('#') || p.Text.Contains("```"));
+    }
+
+    [Fact]
+    public void PlainTextStaysAsItIs()
+    {
+        var pieces = MindWheel.Client.Structure.MarkdownText.Pieces("snake_case_name and 2 * 3 * 4");
+        Assert.Equal("snake_case_name and 2 * 3 * 4", string.Concat(pieces.Select(p => p.Text)));
+        Assert.DoesNotContain(pieces, p => p.Italic);
+    }
+}

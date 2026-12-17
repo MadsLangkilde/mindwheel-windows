@@ -93,6 +93,8 @@ public sealed record BoardCard(int WorkItem, string Title, string Scope, string 
     public CardWait? Waits { get; init; }
     public Landing? Landing { get; init; }
     public string? Question { get; init; }
+    /// <summary>It waits in In review or Needs you and its session isn't working: the user may move it to Done by hand.</summary>
+    public bool CanFinish { get; init; }
 
     public bool IsTask => Kind == "task";
     public bool IsNext => Kind == "next";
@@ -110,6 +112,7 @@ public sealed record BoardCard(int WorkItem, string Title, string Scope, string 
         Waits = o.Obj("waits") is { } w ? CardWait.Parse(w) : null,
         Landing = o.Obj("landing") is { } l ? Protocol.Landing.Parse(l) : null,
         Question = o.Obj("waits")?.Text("question"),
+        CanFinish = o.Bool("canFinish") == true,
     };
 }
 

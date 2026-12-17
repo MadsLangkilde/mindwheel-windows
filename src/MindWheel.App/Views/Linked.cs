@@ -5,7 +5,7 @@ using MindWheel.Client.Structure;
 
 namespace MindWheel.App.Views;
 
-/// <summary>A TextBlock's text with every web address in it a link to click (<see cref="TextLinks"/>).</summary>
+/// <summary>A TextBlock's text with every web address in it a link to click (<see cref="TextLinks"/>), and Markdown's emphasis and code (<see cref="MarkdownText"/>).</summary>
 public static class Linked
 {
     public static readonly DependencyProperty PiecesProperty =
@@ -23,10 +23,20 @@ public static class Linked
             if (piece.Link is { } uri)
             {
                 var link = new Hyperlink { NavigateUri = uri };
-                link.Inlines.Add(new Run { Text = piece.Text });
+                link.Inlines.Add(Styled(piece));
                 block.Inlines.Add(link);
             }
-            else block.Inlines.Add(new Run { Text = piece.Text });
+            else block.Inlines.Add(Styled(piece));
         }
+    }
+
+    /// <summary>A run in the piece's look: bold, italic, or fixed-width for code (<see cref="MarkdownText"/>).</summary>
+    private static Run Styled(TextPiece piece)
+    {
+        var run = new Run { Text = piece.Text };
+        if (piece.Bold) run.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        if (piece.Italic) run.FontStyle = Windows.UI.Text.FontStyle.Italic;
+        if (piece.Code) run.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas");
+        return run;
     }
 }

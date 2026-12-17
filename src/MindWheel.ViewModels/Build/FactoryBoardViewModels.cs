@@ -45,6 +45,10 @@ public sealed partial class BoardCardViewModel(AppServices services, string fact
     public ChoicePreviews? Previews => Card.Waits?.Previews;
     public bool HasPreviews => Previews is not null;
     public string PreviewsTitle => Previews?.ButtonTitle ?? "";
+    /// <summary>In In review or Needs you and its session isn't working: Move to Done, on the card and in its menu.</summary>
+    public bool CanFinish => Card.CanFinish && Card.IsTask;
+    public const string FinishTitle = "Move to Done";
+    public const string FinishTooltip = "Its code is merged, or it needs nothing more: finish it here. Its session is told to close the work out.";
     public const string ChangesPlaceholder = "What should change?";
     public const string SendChangesTitle = "Send to the Session";
 
@@ -75,6 +79,32 @@ public sealed partial class BoardCardViewModel(AppServices services, string fact
     {
         if (Card.Waits?.Pr is { Url.Length: > 0 } pr) services.Navigator.OpenUrl(pr.Url);
     }
+
+    /// <summary>Moves it to Done by hand (<c>factory.item.done</c>); what the engine says goes in the notice bar.</summary>
+    [RelayCommand]
+    private async Task FinishAsync()
+    {
+        if (IsAnswering) return;
+        IsAnswering = true;
+        ActionOutcome? outcome = null;
+        try
+        {
+            outcome = await services.Api.RunAsync(FinishAction, Wire.Of(("factory", Factory), ("work_item", Card.WorkItem)));
+            if (outcome.Ok) services.Notices.Show(outcome.Data.Str("text") ?? (outcome.Speech.Length > 0 ? outcome.Speech : $"#{Card.WorkItem} is done."), NoticeKind.Success);
+            else if (outcome.Status == ActionStatus.Failed) services.Notices.Show(outcome.Speech.Length > 0 ? outcome.Speech : "That didn't work.", NoticeKind.Problem);
+        }
+        catch (Exception e)
+        {
+            services.Notices.Problem(e);
+        }
+        finally
+        {
+            IsAnswering = false;
+        }
+        if (outcome is { Ok: true }) await reload();
+    }
+
+    public const string FinishAction = "factory.item.done";
 
     [RelayCommand]
     private void OpenPreviews()

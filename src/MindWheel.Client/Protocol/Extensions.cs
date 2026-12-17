@@ -70,10 +70,13 @@ public static class CrewMessage
         _ => "From " + from.Name,
     };
 
+    /// <summary>Where the user wrote a message of theirs elsewhere: a terminal, or a window for Claude desktop.</summary>
+    public static string OutsideGlyph(string name) => name.Contains("terminal", StringComparison.OrdinalIgnoreCase) ? "" : "";
+
     /// <summary>A Segoe Fluent glyph per sender kind.</summary>
     public static string Glyph(string kind) => kind switch
     {
         "session" => "", "overview" => "", "app" => "", "factory" => "",
-        "voice" => "", "cli" => "", "person" => "", _ => "",
+        "voice" => "", "cli" => "", "person" => "", "outside" => "", _ => "",
     };
 }

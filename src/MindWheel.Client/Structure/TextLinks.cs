@@ -3,7 +3,13 @@ using System.Text.RegularExpressions;
 namespace MindWheel.Client.Structure;
 
 /// <summary>A piece of a message: text, or a web address to click.</summary>
-public sealed record TextPiece(string Text, Uri? Link);
+public sealed record TextPiece(string Text, Uri? Link)
+{
+    public bool Bold { get; init; }
+    public bool Italic { get; init; }
+    /// <summary>Inline code or a code block: in a fixed-width font.</summary>
+    public bool Code { get; init; }
+}
 
 /// <summary>Web addresses in plain text (as the Mac's data detector finds them), so a message can show them as links.</summary>
 public static partial class TextLinks

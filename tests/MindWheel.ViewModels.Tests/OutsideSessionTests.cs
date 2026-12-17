@@ -31,6 +31,35 @@ public sealed class OutsideSessionTests
     }
 
     [Fact]
+    public async Task TheListsFilterShowsAndHidesAPlacesSessionsAsSettingsDoes()
+    {
+        var w = new TestWorld();
+        w.Rpc.On("sessions.list", new JsonObject { ["sessions"] = new JsonArray() }).Action("outside.list", List()).Action("outside.source", new JsonObject());
+        var vm = new BuildSessionsViewModel(w.Services, "App", "app");
+        await vm.LoadAsync();
+        Assert.True(vm.OffersSourceFilter);
+        Assert.True(vm.ShowsTerminal && vm.ShowsDesktop);
+        Assert.False(vm.ShowsOther);
+        Assert.True(vm.HidesASource);
+        Assert.Empty(w.Rpc.ActionsNamed("outside.source"));
+
+        vm.ShowsTerminal = false;
+        Assert.Empty(vm.Outside);
+        var call = Assert.Single(w.Rpc.ActionsNamed("outside.source"));
+        Assert.Equal("terminal", call.Str("origin"));
+        Assert.False(call["shown"]?.GetValue<bool>());
+
+        // The engine's list from before it looked again still holds the terminal's: it stays hidden.
+        var stale = List();
+        stale["sources"] = new JsonArray("desktop");
+        w.Rpc.Action("outside.list", stale);
+        await vm.LoadAsync();
+        Assert.False(vm.ShowsTerminal);
+        Assert.Empty(vm.Outside);
+        Assert.Equal("t2", Assert.Single(vm.Ignored).Session.Id);
+    }
+
+    [Fact]
     public async Task AnOlderMacWithoutOutsideSessionsShowsNone()
     {
         var w = new TestWorld();
@@ -39,6 +68,7 @@ public sealed class OutsideSessionTests
         await vm.LoadAsync();
         Assert.Empty(vm.Outside);
         Assert.False(vm.HasIgnored);
+        Assert.False(vm.OffersSourceFilter);
     }
 
     [Fact]

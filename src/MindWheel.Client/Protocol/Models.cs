@@ -274,7 +274,11 @@ public sealed record ChatItem(string Role, string Text, bool Pending = false)
     };
 }
 
-public sealed record ChatSender(string Name, string Kind);
+public sealed record ChatSender(string Name, string Kind)
+{
+    /// <summary>The user, writing in the terminal or Claude desktop where a session carried on "together" was started: their own words.</summary>
+    public bool IsOutside => Kind == "outside";
+}
 
 /// <summary>A reply's options to look at: <c>preview.get</c> with <c>delivery</c> = <see cref="Id"/>, <c>path</c> index.html.</summary>
 public sealed record ChoicePreviews(string Id, IReadOnlyList<string> Titles)
@@ -559,8 +563,22 @@ public sealed record TestStatus(IReadOnlyList<TestTarget> Targets, Compatibility
 /// <summary><c>test.sources</c>: what a build without a session builds, and the Build sessions working in a copy of their own.</summary>
 public sealed record TestSources(string LocalTitle, string? LocalBranch, bool Latest, IReadOnlyList<(string Id, string Title, string? Branch)> Sessions)
 {
+    /// <summary>When the engine looked this up (it reuses a look-up for 30 s); missing on older engines.</summary>
+    public DateTimeOffset? Checked { get; init; }
+
     public static TestSources Parse(JsonObject o) => new(o.Obj("local").Str("title") ?? "The project's own copy", o.Obj("local").Str("branch"),
-        o.Obj("local").Bool("latest") == true, o.Objects("sessions").Select(s => (s.Text("id") ?? "", s.Str("title") ?? "Session", s.Str("branch"))).ToList());
+        o.Obj("local").Bool("latest") == true, o.Objects("sessions").Select(s => (s.Text("id") ?? "", s.Str("title") ?? "Session", s.Str("branch"))).ToList())
+    {
+        Checked = Usage.Unix(o, "checked"),
+    };
+
+    /// <summary>What a build is made from, in words: "the latest main", or a session and its branch ("“Dark mode” on feature/dark").</summary>
+    public string ChoiceTitle(string? session)
+    {
+        if (session is not null && Sessions.FirstOrDefault(s => s.Id == session) is { Id.Length: > 0 } s)
+            return $"“{s.Title}”" + (s.Branch is { Length: > 0 } b ? " on " + b : "");
+        return LocalTitle.Length > 0 ? char.ToLowerInvariant(LocalTitle[0]) + LocalTitle[1..] : LocalTitle;
+    }
 }
 
 public sealed record ReviewImage(string Title, string Path, string? Before);

@@ -51,6 +51,12 @@ public sealed partial class BuildTemplates : ResourceDictionary
     }
 
     private void OnCommand(object sender, RoutedEventArgs e) => PageCommands.Run(sender);
+
+    /// <summary>A board card's context menu runs the page's command for the card (flyout items sit outside the card's tree).</summary>
+    private void OnCardMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem { Tag: string name, CommandParameter: BoardCardViewModel card }) PageCommands.RunOnPage(name, card);
+    }
     private void OnBack(object sender, RoutedEventArgs e) => PageCommands.Set("Selected", null);
 
     private void OnPickOption(object sender, RoutedEventArgs e)

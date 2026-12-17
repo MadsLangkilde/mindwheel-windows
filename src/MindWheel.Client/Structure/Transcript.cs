@@ -90,7 +90,10 @@ public sealed record TranscriptRow(int Index, string Kind, string Role, string T
     public string? Day { get; init; }
     public string? Time { get; init; }
 
-    public bool IsUser => Role == "user" && From is null;
+    /// <summary>The user's own: typed here, or written where a shared session was started (<c>outside</c>).</summary>
+    public bool IsUser => Role == "user" && (From is null || From.IsOutside);
+    /// <summary>Where the user wrote it when it wasn't here: "Terminal", "Claude desktop".</summary>
+    public string? WrittenElsewhere => From is { IsOutside: true } f ? f.Name : null;
     public bool IsSteps => Kind == "steps";
 
     public string StepsTitle => Steps.Count == 1 ? Steps[0].Tool + (Steps[0].Summary.Length > 0 ? " · " + Steps[0].Summary : "") : $"{Steps.Count} steps";
