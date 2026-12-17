@@ -337,6 +337,10 @@
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding Value}" />
                         </StackPanel>
                     </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
 
     <!-- ============ All actions ============ -->
     <DataTemplate x:Key="Page.ActionBrowserViewModel" x:DataType="actions:ActionBrowserViewModel">
@@ -401,11 +405,6 @@
                 </StackPanel>
             </ScrollViewer>
         </controls:AdaptiveSplit>
-    </DataTemplate>
-
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
     </DataTemplate>
 
     <!-- Anything without its own template. -->

@@ -5,6 +5,7 @@ name: windows
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -49,3 +50,52 @@ jobs:
         with:
           name: test-results
           path: "**/TestResults/*.trx"
+
+  # The setup file: app, engine (built with Swift for Windows against kb's core) and plugin, packed by Inno Setup.
+  installer:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mindwheel-windows
+
+      # The engine's Package.swift finds the shared core at ../../claude_plugins/kb/core.
+      - uses: actions/checkout@v4
+        with:
+          repository: MadsLangkilde/mindwheel-macos
+          path: claude_plugins/kb
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: compnerd/gha-setup-swift@main
+        with:
+          branch: swift-6.2-release
+          tag: 6.2-RELEASE
+
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Build the setup file
+        shell: pwsh
+        run: mindwheel-windows/installer/build.ps1 -Kb "$env:GITHUB_WORKSPACE/claude_plugins/kb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MindWheel-Setup
+          path: mindwheel-windows/artifacts/MindWheel-Setup-*.exe
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $file = Get-ChildItem mindwheel-windows/artifacts -Filter "MindWheel-Setup-*.exe" | Select-Object -First 1
+          gh release view $env:GITHUB_REF_NAME -R $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE) { gh release create $env:GITHUB_REF_NAME -R $env:GITHUB_REPOSITORY --prerelease --title "MindWheel $env:GITHUB_REF_NAME" --notes "Download the setup file, open it and follow the steps." }
+          gh release upload $env:GITHUB_REF_NAME $file.FullName -R $env:GITHUB_REPOSITORY --clobber

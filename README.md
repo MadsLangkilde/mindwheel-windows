@@ -99,6 +99,16 @@ The app reads `%APPDATA%\MindWheel\engine.json`; when there is none, or its pid 
 `mindwheel-engine.exe --parent <pid>` and waits up to 10 s. It then says `hello` with
 `{"token", "client": "desktop", "platform": "windows"}` and answers the engine's `platform.*` requests.
 
+### The setup file
+
+`installer\build.ps1` builds `artifacts\MindWheel-Setup-<version>-x64.exe`: the app (self-contained), `mindwheel-engine.exe`
+with the Swift runtime beside it, and the plugin in `plugin\`, packed by Inno Setup 6 (`installer\MindWheel.iss`). It needs
+the .NET 10 SDK, the Swift toolchain for Windows and Inno Setup, and kb next to this repository (or `-Kb <path>`). The
+setup installs for the current user without administrator rights, adds a Start menu entry, and offers to install Git
+for Windows, Python and Claude Code with winget when they are missing. The workflow's `installer` job builds it on every
+push and attaches it to the release for a `v*` tag. It isn't code-signed, so SmartScreen asks once ("More info → Run
+anyway").
+
 `.github/workflows/windows.yml` builds the full solution for x64 and ARM64, runs the tests and publishes an unpackaged
 x64 build. It is written, not run.
 
