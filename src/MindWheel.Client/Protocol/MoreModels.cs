@@ -64,12 +64,21 @@ public sealed record CardWait(string Kind, string Text, IReadOnlyList<string> Op
 {
     public ChoicePreviews? Previews { get; init; }
     public CardPullRequest? Pr { get; init; }
+    /// <summary>Several of <see cref="Options"/> may be picked.</summary>
+    public bool Multi { get; init; }
+    /// <summary>A <c>blocked</c> wait: what its session was refused.</summary>
+    public IReadOnlyList<string> Denials { get; init; } = [];
+    /// <summary>It asks whether to move its work item on the board (answered with <c>session.tracker</c>).</summary>
+    public TrackerAsk? TrackerAsk { get; init; }
 
     public bool IsReview => Kind == "review";
 
     public static CardWait Parse(JsonObject w) => new(w.Str("kind") ?? "question", w.Str("text") ?? "", w.Strings("options"))
     {
         Previews = ChoicePreviews.Parse(w.Obj("previews")),
+        Multi = w.Bool("multi") == true,
+        Denials = w.Strings("denials"),
+        TrackerAsk = Protocol.TrackerAsk.Parse(w.Obj("trackerAsk")),
         Pr = w.Obj("pr") is { } pr && pr.Int("number") is { } n ? new CardPullRequest(n, pr.Str("url") ?? "", pr.Str("title") ?? "") : null,
     };
 }
@@ -95,6 +104,16 @@ public sealed record BoardCard(int WorkItem, string Title, string Scope, string 
     public string? Question { get; init; }
     /// <summary>It waits in In review or Needs you and its session isn't working: the user may move it to Done by hand.</summary>
     public bool CanFinish { get; init; }
+    /// <summary>
+    /// What its session does: working (pulse its dot), needsYou, limit, paused, idle, stopped or done; null from engines
+    /// before 2026-12-18, where <see cref="Busy"/> says whether it works.
+    /// </summary>
+    public string? State { get; init; }
+    /// <summary>The state in a few words: "Working: Reading Login.kt", "Idle: nothing runs and nothing waits for you".</summary>
+    public string? StateText { get; init; }
+
+    /// <summary>Only a card whose session runs a turn now is working.</summary>
+    public bool IsWorking => State is { } s ? s == "working" : Busy;
 
     public bool IsTask => Kind == "task";
     public bool IsNext => Kind == "next";
@@ -113,6 +132,8 @@ public sealed record BoardCard(int WorkItem, string Title, string Scope, string 
         Landing = o.Obj("landing") is { } l ? Protocol.Landing.Parse(l) : null,
         Question = o.Obj("waits")?.Text("question"),
         CanFinish = o.Bool("canFinish") == true,
+        State = o.Str("state"),
+        StateText = o.Str("stateText") is { } t && t.Trim().Length > 0 ? t.Trim() : null,
     };
 }
 

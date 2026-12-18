@@ -700,11 +700,19 @@
                         <ComboBox Header="Type" ItemsSource="{x:Bind Types}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding EditType, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                         <TextBox Header="Tag" PlaceholderText="Optional: only items with this tag" Text="{x:Bind EditTag, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <ComboBox Header="Do" ItemsSource="{x:Bind settings:TrackerRulesViewModel.ActionChoices}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding EditAction, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                        <ComboBox Header="State" PlaceholderText="Choose…" ItemsSource="{x:Bind States}" SelectedItem="{Binding EditState, Mode=TwoWay}" Visibility="{x:Bind PicksState, Mode=OneWay}" HorizontalAlignment="Stretch" />
+                        <!-- Move to: the board's columns and the type's states, in two sections. -->
+                        <StackPanel Spacing="4" Visibility="{x:Bind PicksTarget, Mode=OneWay}">
+                            <TextBlock Text="Move to" />
+                            <DropDownButton Content="{x:Bind TargetTitle, Mode=OneWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                <DropDownButton.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnTrackerTargetsOpening" />
+                                </DropDownButton.Flyout>
+                            </DropDownButton>
+                        </StackPanel>
                         <TextBox Header="State" PlaceholderText="Its name on the board, such as Active" Text="{x:Bind EditState, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind TypesState, Mode=OneWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind IsLoadingTypes, Mode=OneWay}">
                             <ProgressRing IsActive="{x:Bind IsLoadingTypes, Mode=OneWay}" Width="14" Height="14" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="Reading the board's states…" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="Reading the board's states and columns…" />
                         </StackPanel>
                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind settings:TrackerRulesViewModel.BackwardsNote}" Visibility="{x:Bind MovesToState, Mode=OneWay}" />
                         <controls:WrapPanel>

@@ -62,6 +62,26 @@ public sealed partial class SetupTemplates : ResourceDictionary
 
     private void OnCommand(object sender, RoutedEventArgs e) => PageCommands.Run(sender);
     private void OnBack(object sender, RoutedEventArgs e) => PageCommands.Set("Selected", null);
+
+    /// <summary>Work Item States' "Move to": the columns, then the states, each under its heading; the chosen one ticked.</summary>
+    private void OnTrackerTargetsOpening(object sender, object e)
+    {
+        if (sender is not MenuFlyout menu || menu.Target?.DataContext is not TrackerRulesViewModel rules) return;
+        menu.Items.Clear();
+        bool? section = null;
+        foreach (var t in rules.Targets)
+        {
+            if (section != t.IsColumn)
+            {
+                if (section is not null) menu.Items.Add(new MenuFlyoutSeparator());
+                if (rules.HasColumns) menu.Items.Add(new MenuFlyoutItem { Text = t.IsColumn ? "Columns" : "States", IsEnabled = false, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                section = t.IsColumn;
+            }
+            var item = new ToggleMenuFlyoutItem { Text = t.Title, IsChecked = t.Id == rules.EditTarget };
+            item.Click += (_, _) => rules.PickTargetCommand.Execute(t);
+            menu.Items.Add(item);
+        }
+    }
     private void OnOnboarding(object sender, RoutedEventArgs e) => App.Shell?.OpenOnboarding();
 
     private void OnPickAction(object sender, RoutedEventArgs e)

@@ -123,6 +123,15 @@ public sealed record SessionInfo(
     public TrackerAsk? TrackerAsk { get; init; }
     /// <summary>Where it is in its work, worked out by the engine as it goes; null before the first look.</summary>
     public SessionProgress? Progress { get; init; }
+    /// <summary>
+    /// While it needs the user: the reply it waits on with its options (also a plain list it asks to pick from), so a
+    /// Needs you card has something to answer without <c>session.get</c>.
+    /// </summary>
+    public SessionQuestion? Question { get; init; }
+    /// <summary>What it was refused while it needs the user for that (Allow on its card).</summary>
+    public IReadOnlyList<string> Denials { get; init; } = [];
+    /// <summary>Its last reply ends with a question but no options and nothing else waits: "Waiting for your reply", not Needs you.</summary>
+    public string? WaitsForReply { get; init; }
 
     public static SessionInfo Parse(JsonObject o) => new(
         o.Text("id") ?? "", o.Str("title") ?? "Session", o.Str("space") ?? "plan", o.Str("role") ?? "", o.Str("state") ?? "",
@@ -155,6 +164,9 @@ public sealed record SessionInfo(
         TrustAsk = Protocol.TrustAsk.Parse(o.Obj("trustAsk")),
         TrackerAsk = Protocol.TrackerAsk.Parse(o.Obj("trackerAsk")),
         Progress = SessionProgress.Parse(o.Obj("progress")),
+        Question = SessionQuestion.Parse(o.Obj("question")),
+        Denials = o.Strings("denials"),
+        WaitsForReply = o.Str("waitsForReply") is { } w && w.Trim().Length > 0 ? w.Trim() : null,
     };
 
     private static string? WebUrl(string? text) =>
@@ -235,6 +247,20 @@ public sealed record TrustAsk(IReadOnlyList<string> Folders, string Why)
 
 public sealed record OverviewAsk(string Question, IReadOnlyList<string> Options);
 
+/// <summary>
+/// <c>sessions.list</c>'s <c>question</c>: the reply a session waits on, its options as buttons (several may be picked
+/// when <see cref="Multi"/>), and <see cref="Ask"/>, the question in a line when the options came from a plain list.
+/// </summary>
+public sealed record SessionQuestion(string Text, IReadOnlyList<string> Options, bool Multi, string? Ask, ChoicePreviews? Previews)
+{
+    /// <summary>What a card shows above the buttons: the question in a line when there is one, else the reply.</summary>
+    public string Line => Ask ?? Text;
+
+    public static SessionQuestion? Parse(JsonObject? o) => o is null ? null
+        : new(o.Str("text") ?? "", o.Strings("options").Where(x => x.Trim().Length > 0).ToList(), o.Bool("multi") == true,
+            o.Str("ask") is { } a && a.Trim().Length > 0 ? a.Trim() : null, ChoicePreviews.Parse(o.Obj("previews")));
+}
+
 public sealed record SessionFactory(string Id, string Name, int? WorkItem)
 {
     public static SessionFactory? Parse(JsonObject? o) => o is null ? null : new(o.Text("id") ?? "", o.Str("name") ?? "Factory", o.Int("workItem"));
@@ -243,6 +269,15 @@ public sealed record SessionFactory(string Id, string Name, int? WorkItem)
 /// <summary>Where a work item's or a session's code is (factory board cards, Build sessions).</summary>
 public sealed record Landing(string State, string Title, string Detail, string Main, bool InMain, string? Branch, int? PrNumber, string? PrUrl, string? PrState)
 {
+    /// <summary>Where it is isn't known (older engines sent <c>unknown</c>, shown as "Not known"): show nothing for it.</summary>
+    public bool IsKnown => State != "unknown";
+
+    /// <summary>
+    /// On a factory card: only once it is known, and in Working only when it has reached a pull request or a branch it
+    /// merges into, not "Not pushed" for work in progress (KBEngine's FactoryLoop.showsLanding).
+    /// </summary>
+    public bool ShowsOnCard(string lane) => IsKnown && (lane != "working" || State is "main" or "mergedElsewhere" or "pullRequest" or "closed");
+
     public static Landing Parse(JsonObject o) => new(o.Str("state") ?? "unknown", o.Str("title") ?? "", o.Str("detail") ?? "", o.Str("main") ?? "main",
         o.Bool("inMain") == true, o.Str("branch"), o.Obj("pr").Int("number"), o.Obj("pr").Str("url"), o.Obj("pr").Str("state"));
 }

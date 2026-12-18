@@ -16,6 +16,27 @@ public sealed record TrackerRuleRow(TrackerRule Rule)
     public string PlainSentence => Rule.Sentence.Replace("**", "");
 }
 
+/// <summary>
+/// Where a rule moves an item, in "Move to": a board column (<c>column:&lt;name&gt;</c>) or a state
+/// (<c>state:&lt;name&gt;</c>), listed under Columns and States.
+/// </summary>
+public sealed record TrackerTarget(string Id, string Title, bool IsColumn)
+{
+    public const string ColumnPrefix = "column:";
+    public const string StatePrefix = "state:";
+
+    public static TrackerTarget Column(TrackerColumn c) =>
+        new(ColumnPrefix + c.Name, c.State.Length == 0 ? $"The {c.Name} column" : $"The {c.Name} column ({c.State})", true);
+
+    public static TrackerTarget State(string s) => new(StatePrefix + s, s, false);
+
+    /// <summary>"The In PR column" or "Active", for a target not among the known ones; "Choose…" for none.</summary>
+    public static string Label(string id) =>
+        id.StartsWith(ColumnPrefix, StringComparison.Ordinal) && id.Length > ColumnPrefix.Length ? $"The {id[ColumnPrefix.Length..]} column"
+        : id.StartsWith(StatePrefix, StringComparison.Ordinal) && id.Length > StatePrefix.Length ? id[StatePrefix.Length..]
+        : "Choose…";
+}
+
 /// <summary>The rules of one project, or of all projects.</summary>
 public sealed record TrackerRuleGroup(string Title, IReadOnlyList<TrackerRuleRow> Rules);
 
@@ -27,10 +48,11 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
 {
     public TrackerRulesViewModel(AppServices services) : base(services, "Work Item States") { }
 
-    public const string Intro = "MindWheel moves work items on your board as work starts, gets a pull request and is merged. When no rule says what to do, it asks, and can remember your answer.";
-    public const string BackwardsNote = "A rule never moves an item backwards: one already there or further along stays where it is.";
+    public const string Intro = "MindWheel moves work items on your board as work starts, gets a pull request and is merged: to a column of the board (In PR keeps the item In Progress) or to a state. When no rule says what to do, it asks, and can remember your answer.";
+    public const string BackwardsNote = "A rule never moves an item backwards: one already there or further along stays where it is. A column keeps the item in the state it maps to, so In PR can keep it In Progress.";
     public static readonly IReadOnlyList<string> CommonTypes = ["Product Backlog Item", "Bug", "User Story", "Task"];
-    public static IReadOnlyList<Choice> ActionChoices { get; } = [new("set", "Move to a state"), new("ask", "Ask me"), new("leave", "Leave it")];
+    public const string Move = "move";
+    public static IReadOnlyList<Choice> ActionChoices { get; } = [new(Move, "Move on the board"), new("ask", "Ask me"), new("leave", "Leave it")];
 
     private TrackerRuleSet _set = new([], TrackerRuleSet.StandardEvents, []);
 
@@ -39,6 +61,10 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
     public ObservableCollection<Choice> Projects { get; } = [];
     public ObservableCollection<Choice> Types { get; } = [];
     public ObservableCollection<string> States { get; } = [];
+    /// <summary>The board columns of the chosen type (any type: every one known, without their states when the types' differ).</summary>
+    public ObservableCollection<TrackerColumn> Columns { get; } = [];
+    /// <summary>"Move to": the columns, then the states, for the menu's two sections.</summary>
+    public ObservableCollection<TrackerTarget> Targets { get; } = [];
 
     public override bool IsEmpty => _set.Rules.Count == 0;
     public override string EmptyText => "No rules yet. Answer “Every time…” when a session asks, or add one here.";
@@ -50,18 +76,39 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
     [ObservableProperty] private string _editScope = "";
     [ObservableProperty] private string _editType = "";
     [ObservableProperty] private string _editTag = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(MovesToState), nameof(CanSave))] private string _editAction = "ask";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MovesToState), nameof(MovesOnBoard), nameof(CanSave))] private string _editAction = "ask";
+    /// <summary>The state typed while the board's states and columns aren't known.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSave))] private string _editState = "";
+    /// <summary>Where "Move on the board" goes: <c>column:&lt;name&gt;</c> or <c>state:&lt;name&gt;</c>.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSave), nameof(TargetTitle))] private string _editTarget = "";
     [ObservableProperty] private bool _isLoadingTypes;
 
     public bool IsEditing => Editing is not null;
     public string EditorTitle => IsNewRule ? "New Rule" : "Change Rule";
     public string SaveTitle => IsNewRule ? "Add Rule" : "Save";
-    public bool MovesToState => EditAction == "set";
+    public bool MovesOnBoard => EditAction == Move;
+    /// <summary>The same as <see cref="MovesOnBoard"/>: the move's own note and fields show.</summary>
+    public bool MovesToState => MovesOnBoard;
     public bool HasStates => States.Count > 0;
-    public bool PicksState => MovesToState && HasStates;
-    public bool TypesState => MovesToState && !HasStates;
-    public bool CanSave => !MovesToState || EditState.Trim().Length > 0;
+    public bool HasColumns => Columns.Count > 0;
+    /// <summary>"Move to" lists the board's columns and states.</summary>
+    public bool PicksTarget => MovesOnBoard && (HasStates || HasColumns);
+    public bool PicksState => PicksTarget;
+    /// <summary>Neither is known yet: the state is typed.</summary>
+    public bool TypesState => MovesOnBoard && !HasStates && !HasColumns;
+    public string TargetTitle => TrackerTarget.Label(EditTarget);
+    public bool CanSave => !MovesOnBoard || Chosen() is not null;
+
+    /// <summary>The move the editor describes: (column, null) or (null, state); null when none is chosen.</summary>
+    private (string? Column, string? State)? Chosen()
+    {
+        if (!HasStates && !HasColumns) return EditState.Trim() is { Length: > 0 } typed ? (null, typed) : null;
+        if (EditTarget.StartsWith(TrackerTarget.ColumnPrefix, StringComparison.Ordinal) && EditTarget.Length > TrackerTarget.ColumnPrefix.Length)
+            return (EditTarget[TrackerTarget.ColumnPrefix.Length..], null);
+        if (EditTarget.StartsWith(TrackerTarget.StatePrefix, StringComparison.Ordinal) && EditTarget.Length > TrackerTarget.StatePrefix.Length)
+            return (null, EditTarget[TrackerTarget.StatePrefix.Length..]);
+        return null;
+    }
 
     protected override async Task LoadCoreAsync() => Show(TrackerRuleSet.Parse(await Api.DataAsync("tracker.rules")));
 
@@ -108,12 +155,18 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
 
     private void UpdateStates()
     {
+        var types = KnownTypes.Where(t => EditType.Length == 0 || SameType(t.Name, EditType)).ToList();
         var names = new List<string>();
-        foreach (var s in KnownTypes.Where(t => EditType.Length == 0 || SameType(t.Name, EditType)).SelectMany(t => t.States))
+        foreach (var s in types.SelectMany(t => t.States))
             if (s.Category != "Removed" && s.Name != "Removed" && !names.Contains(s.Name)) names.Add(s.Name);
         Replace(States, names);
+        var columns = new List<TrackerColumn>();
+        foreach (var c in types.SelectMany(t => t.BoardColumns))
+            if (columns.All(x => x.Name != c.Name)) columns.Add(types.Count > 1 && EditType.Length == 0 ? c with { State = "" } : c);
+        Replace(Columns, columns);
+        Replace(Targets, columns.Select(TrackerTarget.Column).Concat(names.Select(TrackerTarget.State)));
         OnPropertyChanged(nameof(EditState));
-        Notify(nameof(HasStates), nameof(PicksState), nameof(TypesState));
+        Notify(nameof(HasStates), nameof(HasColumns), nameof(PicksTarget), nameof(PicksState), nameof(TypesState), nameof(CanSave));
     }
 
     // A list's selection goes empty while its items are replaced, and its two-way binding writes that back: keep the value.
@@ -123,7 +176,7 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
     partial void OnEditActionChanged(string? oldValue, string newValue)
     {
         if (newValue is null) EditAction = oldValue ?? "ask";
-        else Notify(nameof(PicksState), nameof(TypesState));
+        else Notify(nameof(PicksTarget), nameof(PicksState), nameof(TypesState));
     }
 
     partial void OnEditTypeChanged(string? oldValue, string newValue)
@@ -149,16 +202,21 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
         foreach (var n in names) OnPropertyChanged(n);
     }
 
-    /// <summary>Reads a project's work item types and states from its board (<c>tracker.rules</c> with <c>scope</c>).</summary>
+    /// <summary>
+    /// Reads a project's work item types, states and board columns (<c>tracker.rules</c> with <c>scope</c>); for All
+    /// projects, every project's.
+    /// </summary>
     private async Task LoadTypesAsync(string scope)
     {
-        if (scope.Length == 0) return;
+        List<string> scopes = scope.Length > 0 ? [scope] : _set.Projects.Select(p => p.Scope).ToList();
+        if (scopes.Count == 0) return;
         IsLoadingTypes = true;
         try
         {
-            var r = await Api.RunAsync("tracker.rules", Wire.Of(("scope", scope)));
-            if (r.Ok)
+            foreach (var s in scopes)
             {
+                var r = await Api.RunAsync("tracker.rules", Wire.Of(("scope", s)));
+                if (!r.Ok) continue;
                 var set = TrackerRuleSet.Parse(r.Data);
                 _set = _set with { Projects = set.Projects };
                 if (EditScope == scope) UpdateTypes();
@@ -195,14 +253,19 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
         EditScope = rule.Scope ?? "";
         EditType = rule.Type ?? "";
         EditTag = rule.Tag ?? "";
-        EditAction = rule.Action;
+        EditAction = rule.Action is "set" or "column" ? Move : rule.Action;
         EditState = rule.State ?? "";
+        EditTarget = rule.Action == "column" && rule.Column is { } c ? TrackerTarget.ColumnPrefix + c
+            : rule.State is { } st ? TrackerTarget.StatePrefix + st : "";
         Editing = rule;
         UpdateTypes();
         _ = LoadTypesAsync(EditScope);
     }
 
     [RelayCommand] private void Cancel() => Editing = null;
+
+    /// <summary>A pick in "Move to".</summary>
+    [RelayCommand] private void PickTarget(TrackerTarget target) => EditTarget = target.Id;
 
     [RelayCommand]
     private async Task SaveAsync()
@@ -214,10 +277,15 @@ public sealed partial class TrackerRulesViewModel : PageViewModel
             ["scope"] = EditScope.Length > 0 ? EditScope : null,
             ["type"] = EditType.Trim().Length > 0 ? EditType.Trim() : null,
             ["tag"] = EditTag.Trim().Length > 0 ? EditTag.Trim() : null,
-            ["action"] = EditAction,
         };
         if (!IsNewRule) set["id"] = rule.Id;
-        if (MovesToState) set["state"] = EditState.Trim();
+        if (MovesOnBoard && Chosen() is { } move)
+        {
+            set["action"] = move.Column is not null ? "column" : "set";
+            if (move.Column is { } column) set["column"] = column;
+            else set["state"] = move.State;
+        }
+        else set["action"] = MovesOnBoard ? "ask" : EditAction;
         var before = _set.Rules.Select(r => r.Id).ToHashSet();
         var r = await RunActionAsync("tracker.rules", Wire.Of(("set", set)), reload: false, announce: false);
         if (r?.Ok != true) return;

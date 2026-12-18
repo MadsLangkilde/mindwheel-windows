@@ -12,6 +12,7 @@ public final class ShellServices: @preconcurrency SpeechServices, @preconcurrenc
         "platform.speech.start", "platform.speech.stop", "platform.speak", "platform.speak.stop", "platform.voices",
         "platform.audio.capture", "platform.screen.text", "platform.notify", "platform.pickFolder", "platform.open",
         "platform.phones.listen", "platform.phones.stop", "platform.network.addresses",
+        "platform.update.check", "platform.update.install",
     ]
 
     private let remote: RemoteServer
@@ -24,6 +25,8 @@ public final class ShellServices: @preconcurrency SpeechServices, @preconcurrenc
     public var onTranscript: ((JSONValue) -> Void)?
     /// The shell saw the network change (`platform.network.changed`).
     public var onNetworkChanged: ((String, Bool) -> Void)?
+    /// A step of an update of MindWheel the shell runs (`platform.update.progress`), started by a phone or in the window.
+    public var onUpdateProgress: ((AppUpdateProgress) -> Void)?
 
     public init(remote: RemoteServer) {
         self.remote = remote
@@ -60,6 +63,7 @@ public final class ShellServices: @preconcurrency SpeechServices, @preconcurrenc
         case "platform.notify.clicked": onNotifyClicked?(data["action"]?.string ?? "")
         case "platform.transcript": onTranscript?(data)
         case "platform.network.changed": onNetworkChanged?(data["key"]?.string ?? "", data["up"]?.bool ?? true)
+        case "platform.update.progress": if let p = ShellUpdater.progress(data) { onUpdateProgress?(p) }
         default: break
         }
     }

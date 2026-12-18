@@ -4,6 +4,7 @@ using MindWheel.Client.Json;
 using MindWheel.Client.Phones;
 using MindWheel.Client.Protocol;
 using MindWheel.Client.Rpc;
+using MindWheel.Client.Structure;
 
 namespace MindWheel.Client.Platform;
 
@@ -19,28 +20,33 @@ public sealed class PlatformServiceDispatcher : IPlatformEvents
         "platform.speech.start", "platform.speech.stop", "platform.speak", "platform.speak.stop", "platform.voices",
         "platform.audio.capture", "platform.screen.text", "platform.notify", "platform.pickFolder", "platform.open",
         "platform.phones.listen", "platform.phones.stop", "platform.network.addresses",
+        "platform.update.check", "platform.update.install",
     ];
 
     private readonly IPlatformServices _services;
     private readonly Func<string, JsonObject, Task> _sendEvent;
     private readonly IPhoneGateway? _phones;
     private readonly INetworkInfo? _network;
+    private readonly AppUpdater? _updater;
 
     public PlatformServiceDispatcher(IPlatformServices services, Func<string, JsonObject, Task> sendEvent,
-        MicrophoneOwner? microphone = null, IPhoneGateway? phones = null, INetworkInfo? network = null)
+        MicrophoneOwner? microphone = null, IPhoneGateway? phones = null, INetworkInfo? network = null, AppUpdater? updater = null)
     {
         _services = services;
         _sendEvent = sendEvent;
         _phones = phones;
         _network = network;
+        _updater = updater;
         Microphone = microphone ?? new MicrophoneOwner();
         services.Events = this;
         if (network is not null) network.Changed += (key, up) => Send("platform.network.changed", Wire.Of(("key", key), ("up", up)));
+        // Every step of an update, also one started in the window, goes to the engine, which tells the phones.
+        if (updater is not null) updater.Progress += p => Send("platform.update.progress", p.ToJson());
     }
 
     public PlatformServiceDispatcher(IPlatformServices services, RpcChannel rpc,
-        MicrophoneOwner? microphone = null, IPhoneGateway? phones = null, INetworkInfo? network = null)
-        : this(services, (name, data) => rpc.SendEventAsync(name, data), microphone, phones, network)
+        MicrophoneOwner? microphone = null, IPhoneGateway? phones = null, INetworkInfo? network = null, AppUpdater? updater = null)
+        : this(services, (name, data) => rpc.SendEventAsync(name, data), microphone, phones, network, updater)
     {
         rpc.RequestHandler = HandleAsync;
     }
@@ -143,6 +149,22 @@ public sealed class PlatformServiceDispatcher : IPlatformEvents
                     if (_network is null) throw new RemoteException(ErrorCodes.Unavailable, "This window can't list the network addresses.");
                     var now = _network.Current();
                     return Wire.Of(("addresses", now.Addresses), ("tailscaleName", now.TailscaleName));
+                case "platform.update.check":
+                    if (_updater is null) throw new RemoteException(ErrorCodes.Unavailable, "This MindWheel window can't update itself.");
+                    try
+                    {
+                        return (await _updater.CheckAsync(ct)).ToJson();
+                    }
+                    catch (UpdateCheckException e)
+                    {
+                        throw new RemoteException(ErrorCodes.Failed, e.Message);
+                    }
+                case "platform.update.install":
+                    if (_updater is null) throw new RemoteException(ErrorCodes.Unavailable, "This MindWheel window can't update itself.");
+                    var version = p.Str("version")?.Trim();
+                    if (string.IsNullOrEmpty(version)) throw Bad("version is needed.");
+                    var started = _updater.Install(version);
+                    return Wire.Of(("started", true), ("version", started ? version : _updater.Last?.Version ?? version));
                 default:
                     throw new RemoteException(ErrorCodes.UnknownMethod, $"This MindWheel window doesn't know {method}.");
             }

@@ -75,6 +75,22 @@ public static class SessionGroups
         return parts.Length >= 3 ? "From " + Structure.NavSection.DefaultTitle(parts[1]) : null;
     }
 
+    public const string WaitingForReply = "Waiting for your reply";
+
+    /// <summary>
+    /// A session's state as its row and header say it: "Needs you" only when there is something to answer (the
+    /// engine's <c>needsYou</c>); a last reply that asks without options is "Waiting for your reply", quietly.
+    /// </summary>
+    public static string StateTitle(SessionInfo s)
+    {
+        if (s.QuestionLeftBehind && s.State == "waiting") return "";
+        if (s.OffersArchive && !s.NeedsYou) return "Can be archived";
+        if (!s.Archived && s.NeedsYouFlag == false && s.State is "waiting" or "blocked")
+            return s.AsksArchive ? "Asks to be archived" : s.WaitsForReply is not null ? WaitingForReply : "Idle";
+        if (!s.Archived && !s.Busy && !s.NeedsYou && s.WaitsForReply is not null && s.State != "working") return WaitingForReply;
+        return StateTitle(s.State);
+    }
+
     public static string StateTitle(string state) => state switch
     {
         "working" => "Working",

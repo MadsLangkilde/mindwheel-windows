@@ -5,7 +5,7 @@ import KBEngine
 /// The engine host's command line.
 ///
 ///     mindwheel-engine [--kb <knowledge base>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>]
-///                     [--claude <path>] [--stay] [--phones]
+///                     [--claude <path>] [--stay] [--phones] [--app-version <version>]
 public struct HostOptions {
     /// The knowledge base; default: `KB_ROOT`, else kb's config (`~/.config/kb/config.json`), as the Mac app does.
     public var kb: String?
@@ -24,6 +24,9 @@ public struct HostOptions {
     public var stay = false
     /// Turn phone access on at start.
     public var phones = false
+    /// The installed MindWheel's version, which the shell passes for an installed copy: `hello.appVersion`, and what
+    /// an update compares with. Nil for a development build.
+    public var appVersion: String?
     /// Where the preferences live; tests pass their own.
     public var defaults: UserDefaults = .standard
     /// The command line as given, to start the engine again the same way (`app.restart`, `instance.switch`).
@@ -45,7 +48,7 @@ public struct HostOptions {
         }
     }
 
-    public static let usage = "Usage: mindwheel-engine [--kb <folder>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>] [--claude <path>] [--stay] [--phones]"
+    public static let usage = "Usage: mindwheel-engine [--kb <folder>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>] [--claude <path>] [--stay] [--phones] [--app-version <version>]"
 
     public static func parse(_ args: [String]) throws -> HostOptions {
         var o = HostOptions()
@@ -73,6 +76,9 @@ public struct HostOptions {
             case "--claude": o.claude = try value(a)
             case "--stay": o.stay = true
             case "--phones": o.phones = true
+            case "--app-version":
+                let v = try value(a).trimmingCharacters(in: .whitespaces)
+                o.appVersion = v.isEmpty ? nil : v
             default: throw ParseError.unknown(a)
             }
             i += 1

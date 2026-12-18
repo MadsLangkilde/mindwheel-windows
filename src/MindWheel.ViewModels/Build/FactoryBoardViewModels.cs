@@ -37,6 +37,20 @@ public sealed partial class BoardCardViewModel(AppServices services, string fact
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanAnswer), nameof(CanSendChanges))] private bool _isAnswering;
 
     public string? WaitText => Card.Waits is { Text.Length: > 0 } w ? w.Text : null;
+    /// <summary>Its session runs a turn now: a gently pulsing green dot beside what it does.</summary>
+    public bool IsWorking => Card.IsTask && Card.IsWorking;
+    /// <summary>What it does now; while it works, "Working" when the engine says no more.</summary>
+    public string? NowLine => Card.Now is { Length: > 0 } now ? now : IsWorking ? Card.StateText ?? "Working" : null;
+    /// <summary>
+    /// A card in Working whose session doesn't run: what it waits for instead ("Idle: nothing runs and nothing waits
+    /// for you", "Waits for its pull request to be merged"), never a working indicator.
+    /// </summary>
+    public string? StateLine => Card.IsTask && Card.Active && Card.Lane == "working" && !Card.IsWorking ? Card.StateText : null;
+    /// <summary>Stopped shows a stop sign, the other states a pause sign.</summary>
+    public string StateGlyph => Card.State == "stopped" ? "\uE71A" : "\uE769";
+    /// <summary>Where its code is, as a chip: only once known, and in Working only once it reached a pull request or a branch.</summary>
+    public string? LandingTitle => Card.Landing is { Title.Length: > 0 } l && l.ShowsOnCard(Card.Lane) ? l.Title : null;
+    public string? LandingDetail => LandingTitle is null ? null : Card.Landing?.Detail;
     public bool ShowsReview => Card.Waits is { IsReview: true } && services.Has(FactoryReview.Feature);
     public string? PrTitle => ShowsReview && Card.Waits?.Pr is { Title.Length: > 0 } pr ? pr.Title : null;
     public bool CanOpenPr => !string.IsNullOrWhiteSpace(Card.Waits?.Pr?.Url);

@@ -119,23 +119,32 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- A session asks whether to move its work item on the board: Move to the suggested state, another, or Leave It; just this once or every time for items like it. -->
+    <!-- A session asks whether to move its work item on the board: a header with an X that closes it without moving, what
+         happened, then Move to the suggested column or state, another, or Leave It; just this once or every time. -->
     <DataTemplate x:Key="TrackerAskTemplate" x:DataType="sessions:TrackerAskViewModel">
-        <StackPanel Spacing="8">
-            <Grid ColumnSpacing="10">
+        <StackPanel Spacing="10" AutomationProperties.Name="{x:Bind Question}">
+            <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <FontIcon Glyph="&#xE8FD;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Top" />
+                <FontIcon Glyph="&#xE8A9;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
                 <StackPanel Grid.Column="1" Spacing="3">
-                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Question}" IsTextSelectionEnabled="True" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Reason}" Visibility="{x:Bind HasReason}" />
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Headline}" />
+                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind ItemTitle}" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ItemTitle}" Visibility="{x:Bind HasItemTitle}" IsTextSelectionEnabled="True" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind WhereItIs}" Visibility="{x:Bind HasWhereItIs}" IsTextSelectionEnabled="True" />
+                    <TextBlock Style="{StaticResource Body}" Text="{x:Bind Happening}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Reason}" Visibility="{x:Bind HasReason}" IsTextSelectionEnabled="True" />
                 </StackPanel>
+                <Button Grid.Column="2" Command="{x:Bind DismissCommand}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" VerticalAlignment="Top" Padding="4" Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="{x:Bind sessions:TrackerAskViewModel.CloseTooltip}" AutomationProperties.Name="{x:Bind sessions:TrackerAskViewModel.CloseTooltip}">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                </Button>
             </Grid>
-            <controls:WrapPanel>
-                <Button Content="{x:Bind SuggestedTitle}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind MoveSuggestedCommand}" Visibility="{x:Bind HasSuggested}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" />
-                <DropDownButton Content="Another State…" Visibility="{x:Bind HasOtherStates}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
+            <controls:WrapPanel HorizontalAlignment="Left">
+                <Button Content="{x:Bind PrimaryTitle}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind MoveSuggestedCommand}" Visibility="{x:Bind HasPrimary}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" />
+                <DropDownButton Content="{x:Bind OthersTitle}" Visibility="{x:Bind HasOthers}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
                     <DropDownButton.Flyout>
                         <MenuFlyout Opening="OnTrackerStatesOpening" />
                     </DropDownButton.Flyout>
@@ -145,8 +154,14 @@
                 <Button Content="Leave It" Command="{x:Bind LeaveCommand}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" />
                 <ProgressRing IsActive="{x:Bind IsBusy, Mode=OneWay}" Width="16" Height="16" />
             </controls:WrapPanel>
-            <!-- Just this once (the default), or a rule for items like it: whole buttons that wrap. -->
-            <ItemsRepeater ItemsSource="{x:Bind Remember}" Layout="{StaticResource ChipWrapLayout}">
+            <!-- Remember: just this once (the default), or a rule for items like it: small whole buttons that wrap. -->
+            <Grid ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:TrackerAskViewModel.RememberTitle}" VerticalAlignment="Top" Margin="0,6,0,0" />
+            <ItemsRepeater Grid.Column="1" ItemsSource="{x:Bind Remember}" Layout="{StaticResource ChipWrapLayout}">
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="sessions:TrackerRememberChoice">
                         <Button Command="{x:Bind PickCommand}" ToolTipService.ToolTip="{x:Bind Tooltip}" MaxWidth="380" HorizontalContentAlignment="Left">
@@ -162,6 +177,7 @@
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
+            </Grid>
         </StackPanel>
     </DataTemplate>
 

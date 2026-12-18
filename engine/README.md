@@ -15,19 +15,20 @@ It builds and runs on macOS too, which is how it is tested.
 | `Sources/EngineHost/HostOptions.swift` | The command line |
 | `Sources/EngineHost/EngineFile.swift` | `engine.json` (port, token, pid, version) and the process-alive check |
 | `Sources/EngineHost/ShellServices.swift` | The `platform.*` services the engine asks the shell for; `SpeechServices`, `Notifier`, `Presenter` over them |
+| `Sources/EngineHost/ShellUpdater.swift` | The engine's `AppUpdating` (engine-host.md, Updating MindWheel): `app.update.check`/`install` become `platform.update.check`/`install` for the shell, which reads the feed, downloads and checks the setup file, runs it and restarts; its `platform.update.progress` events go to `engine.appUpdates`, so the phones see every step. `--app-version` (passed by an installed shell) is `hello.appVersion` |
 | `Sources/EngineHost/ForwardedPhones.swift` | Phones through the shell's TLS front (`/phone`): the engine's `CompanionTransport` |
 | `Sources/EngineHost/ActionEndpoint.swift` | The actions as an MCP server on loopback HTTP, for the brain's Claude Code sessions |
 | `Sources/EngineHost/WebSocket/` | A small WebSocket server and client: handshake (with its own SHA-1), framing (text, binary, ping/pong, close, fragments), BSD sockets on macOS/Linux and Winsock on Windows |
 | `Sources/EngineHost/Windows/` | `CredentialSecretStore` (Credential Manager, `CredWriteW`/`CredReadW`, target `MindWheel/<name>`), `DirectoryChangesWatcher` (`ReadDirectoryChangesW`); `FileSecretStore` for macOS/Linux runs |
 | `Sources/mindwheel-engine/main.swift` | The executable |
-| `Tests/EngineHostTests/` | WebSocket, engine.json, token, desktop client, platform services, forwarded phone pairing, MCP endpoint, idle exit |
+| `Tests/EngineHostTests/` | WebSocket, engine.json, token, desktop client, platform services, updates through the shell, forwarded phone pairing, MCP endpoint, idle exit |
 | `scripts/smoke.sh` | Starts the built engine on a temp knowledge base and probes it |
 
 ## Build and run on macOS
 
 ```sh
 swift build                        # needs ../../claude_plugins/kb/core next to this repository
-swift test                         # 24 tests
+swift test                         # 26 tests
 .build/debug/mindwheel-engine --kb /path/to/a/test/kb --data /tmp/mindwheel-data --stay
 scripts/smoke.sh                   # temp KB + data folder, probe, then keeps running for a client (Ctrl-C stops)
 scripts/smoke.sh --once            # the same, stopping after the probe

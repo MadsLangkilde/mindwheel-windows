@@ -180,10 +180,23 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
 
     public bool ShowsWaiting => Waiting?.IsShown == true;
 
+    /// <summary>
+    /// The view should go to the end of the conversation wherever it is: the user's own message arrived (typed, an
+    /// option, Approve, or from the terminal), or a turn it started began. A turn starting otherwise never asks for
+    /// it: the view follows only while at the end, and the working indicator is no news below.
+    /// </summary>
+    public event EventHandler? EndWanted;
+    private string? _lastUsers;
+
+    /// <summary>The last item that says something: not a status line or a step. An answer picked from a reply's options is one, though its row is folded into the reply.</summary>
+    private ChatItem? LastSaid => Items.LastOrDefault(i => i.Role is not ("status" or "tool"));
+
+    private static bool IsTheUsers(ChatItem? item) => item is { Role: "user" } && (item.From is null || item.From.IsOutside);
+
     /// <summary>Where it is in its work: a quiet line under the header (not in the overview session).</summary>
     public SessionProgressViewModel Progress { get; } = new();
 
-    public string StateTitle => SessionGroups.StateTitle(State);
+    public string StateTitle => Session is { } s && s.State == State ? SessionGroups.StateTitle(s) : SessionGroups.StateTitle(State);
     public bool NeedsYou => State is "waiting" or "blocked" && Session?.QuestionLeftBehind != true;
     public bool IsBlocked => State == "blocked";
     public bool IsPlan => Space != "build";
@@ -296,8 +309,8 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     }
 
     public bool IsArchived => Session?.Archived == true;
-    public string? LandingTitle => Session?.Landing?.Title is { Length: > 0 } t ? t : null;
-    public string? LandingDetail => Session?.Landing?.Detail;
+    public string? LandingTitle => Session?.Landing is { IsKnown: true, Title.Length: > 0 } l ? l.Title : null;
+    public string? LandingDetail => LandingTitle is null ? null : Session?.Landing?.Detail;
     public string? FactoryLine => Session?.Factory is { } f ? $"From the factory “{f.Name}”" + (f.WorkItem is { } w ? $" · #{w}" : "") : null;
 
     /// <summary>Claude Code runs it in the background and its lead talks to it: a card above the message box says so;
@@ -356,6 +369,7 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     {
         OnPropertyChanged(nameof(IsWorking));
         UpdateProgress();
+        if (value && IsTheUsers(LastSaid)) EndWanted?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateProgress() => Progress.Update(Session?.Role == "overseer" ? null : Session?.Progress, Busy);
@@ -486,6 +500,12 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
         var rows = TranscriptRows.Build(items, Services.Time.GetUtcNow()).Select(r => new ChatRowViewModel(r) { IsExpanded = expanded.Contains(r.Index) }).ToList();
         if (question is not null && rows.FirstOrDefault(r => r.IsMessage && r.Row.Index == question.Index) is { } asking) asking.Ask(Choices.ToList(), IsMultiChoice);
         Replace(Rows, rows);
+        var users = Items.Count > 0 && IsTheUsers(Items[^1]) ? $"{Items.Count - 1}\n{Items[^1].Text}" : null;
+        if (users != _lastUsers)
+        {
+            _lastUsers = users;
+            if (users is not null) EndWanted?.Invoke(this, EventArgs.Empty);
+        }
         if (CanTakeBack && Rows.LastOrDefault(r => r.IsUser && r.IsMessage && r.WrittenElsewhere is null) is { } last)
         {
             last.ShowsTakeBack = true;

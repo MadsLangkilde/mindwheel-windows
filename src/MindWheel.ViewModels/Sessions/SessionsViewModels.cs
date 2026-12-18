@@ -35,10 +35,11 @@ public sealed record SessionRowItem(SessionInfo Session, int Indent, string Subt
     /// <summary>The running shimmer: a green wave across the row while it works.</summary>
     public bool IsWorking => Busy;
     public bool Incognito => Session.Incognito;
-    public string? WaitsFor => Session.NeedsYou ? Session.WaitsFor : null;
+    /// <summary>Why it needs the user; or, quietly, the question its last reply ends with when it gave no options.</summary>
+    public string? WaitsFor => Session.NeedsYou ? Session.WaitsFor : Session.Archived || Session.Busy ? null : Session.WaitsForReply;
     public string? LimitText => Session.LimitStopped ? "Limit · carries on " + (Session.ResumesAt is { } r ? UsageState.When(r, DateTimeOffset.Now) : "later") : null;
-    public string? LandingTitle => Session.Landing?.Title is { Length: > 0 } t ? t : null;
-    public string? LandingDetail => Session.Landing?.Detail;
+    public string? LandingTitle => Session.Landing is { IsKnown: true, Title.Length: > 0 } l ? l.Title : null;
+    public string? LandingDetail => LandingTitle is null ? null : Session.Landing?.Detail;
     public string? FactoryText => Session.Factory is { } f ? $"Factory “{f.Name}”" + (f.WorkItem is { } w ? $" · #{w}" : "") : null;
     public bool Archived => Session.Archived;
     /// <summary>Its pull request on the web: its context menu offers "Open Pull Request in Browser".</summary>
@@ -173,7 +174,7 @@ public abstract partial class SessionListViewModel : PageViewModel
     public static string Subtitle(SessionInfo s, DateTimeOffset now)
     {
         var parts = new List<string>();
-        var state = s.QuestionLeftBehind && s.State == "waiting" ? "" : s.OffersArchive && !s.NeedsYou ? "Can be archived" : SessionGroups.StateTitle(s.State);
+        var state = SessionGroups.StateTitle(s);
         if (state.Length > 0) parts.Add(state);
         if (SessionGroups.OriginTitle(s.Origin) is { } o) parts.Add(o);
         if (s.UpdatedAt is { } at) parts.Add(Ago(now - at));

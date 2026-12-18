@@ -101,6 +101,72 @@ public static class ChoiceBlocks
         return null;
     }
 
+    /// <summary>The options a reply ends with: its choices block, or a plain list it asks the user to pick from (KBCore's OpenQuestion.choices).</summary>
+    public static TrailingChoices? Choices(string markdown) =>
+        Trailing(markdown) ?? (ProseChoices(markdown) is { } prose ? new TrailingChoices(false, prose.Options, false) : null);
+
+    /// <summary>
+    /// A reply that asks the user to pick from a plain list instead of a choices block ("Which way should it go?" and a
+    /// numbered or bulleted list, or a list and "Which one do you want?"): its question in a line and the options, so
+    /// it can be answered with buttons. Null for a list that only reports something. As KBCore's OpenQuestion.proseChoices.
+    /// </summary>
+    public static (string Question, IReadOnlyList<string> Options)? ProseChoices(string markdown)
+    {
+        var blocks = MarkdownLines.Parse(markdown);
+        string? closing = null;
+        if (blocks.Count > 0 && blocks[^1].Kind == MarkdownLines.Paragraph)
+        {
+            var line = blocks[^1].Text.Trim();
+            if (!line.EndsWith('?') || line.Length > 200 || !Asks(line)) return null;
+            closing = line;
+            blocks.RemoveAt(blocks.Count - 1);
+        }
+        var items = new List<string>();
+        while (blocks.Count > 0 && blocks[^1].Kind == MarkdownLines.ListItem)
+        {
+            var item = blocks[^1];
+            blocks.RemoveAt(blocks.Count - 1);
+            if (item.Indent > 0) continue;
+            if (item.Checked is not null) return null;
+            items.Insert(0, item.Text);
+        }
+        if (items.Count is < 2 or > 8) return null;
+        string? intro = blocks.Count > 0 && blocks[^1].Kind is MarkdownLines.Paragraph or MarkdownLines.Heading ? blocks[^1].Text.Trim() : null;
+        string asking;
+        if (closing is not null) asking = closing;
+        else if (intro is not null && (intro.EndsWith('?') || (intro.EndsWith(':') && Asks(intro)))) asking = intro;
+        else return null;
+        var options = items.Select(ProseLabel).ToList();
+        if (!options.All(o => o.Length is > 0 and <= 160) || options.Distinct().Count() != options.Count) return null;
+        var question = asking.Split('\n').LastOrDefault(l => l.Trim().Length > 0) ?? asking;
+        return (question.Replace("**", "", StringComparison.Ordinal).Trim(), options);
+    }
+
+    private static readonly string[] AskingWords =
+    [
+        "which", "what would you", "what do you", "should i", "shall i", "do you want", "would you like", "would you prefer", "prefer",
+        "pick", "choose", "choice", "decide", "let me know", "how do you want", "how should", "your call", "up to you", "of these",
+        "of them", "one of", "go with",
+    ];
+
+    private static bool Asks(string text)
+    {
+        var t = text.ToLowerInvariant();
+        return AskingWords.Any(t.Contains);
+    }
+
+    /// <summary>An option as a button says it: its bold label when it starts with one ("**Memory**: faster…"), else the item without markdown.</summary>
+    internal static string ProseLabel(string item)
+    {
+        var t = item.Trim();
+        if (t.StartsWith("**", StringComparison.Ordinal) && t.IndexOf("**", 2, StringComparison.Ordinal) is var end and > 2)
+        {
+            var bold = t[2..end].Trim();
+            if (bold.Length > 0) return bold;
+        }
+        return t.Replace("**", "", StringComparison.Ordinal).Replace("`", "", StringComparison.Ordinal).Trim();
+    }
+
     /// <summary>
     /// The links of a reply's <c>```capture</c> blocks: pages Claude can't open, for the user to open in the app's own
     /// browser, where they are signed in, and share (<c>session.capture</c>). As KBCore's MarkdownBlocks.captures.

@@ -154,6 +154,8 @@ public sealed record FactoryDraft(string? Id, string Name, JsonObject Rules)
     public bool OpenPRs => Bool("openPRs");
     public bool CompletePRs => Bool("completePRs");
     public bool MergeToMain => Bool("mergeToMain");
+    /// <summary>Off by default: an item whose work is merged moves to Done by itself. On: the factory asks first.</summary>
+    public bool AskBeforeDone => Bool("askBeforeDone");
 
     /// <summary>Picks a way of delivering: sets openPRs, completePRs and mergeToMain as it has them.</summary>
     public FactoryDraft WithDelivery(DeliveryWay way) => SetBool("openPRs", way.OpenPRs).SetBool("completePRs", way.CompletePRs).SetBool("mergeToMain", way.MergeToMain);

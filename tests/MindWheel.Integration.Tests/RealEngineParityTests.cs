@@ -329,8 +329,10 @@ public class RealEngineParityTests
         vm.AddCommand.Execute(null);
         vm.EditEvent = "merged";
         vm.EditType = "Bug";
-        vm.EditAction = "set";
+        vm.EditAction = TrackerRulesViewModel.Move;
         vm.EditState = "Resolved";
+        vm.EditTarget = "state:Resolved";
+        Assert.True(vm.CanSave);
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.False(vm.IsEditing);
         var row = Assert.Single(Assert.Single(vm.Groups, g => g.Title == "All Projects").Rules);
@@ -350,6 +352,44 @@ public class RealEngineParityTests
         Assert.True(vm.IsEmpty);
         Assert.Empty(vm.Groups);
         vm.Dispose();
+    }
+
+    [EngineFact]
+    public async Task ARuleMovesToABoardColumn()
+    {
+        await using var f = await StartAsync();
+        var vm = new TrackerRulesViewModel(Services(f));
+        await vm.LoadAsync();
+        var r = await Api(f).RunAsync("tracker.rules", Wire.Of(("set", new System.Text.Json.Nodes.JsonObject
+        {
+            ["event"] = "pr", ["scope"] = null, ["type"] = "Bug", ["tag"] = null, ["action"] = "column", ["column"] = "In PR",
+        })));
+        Assert.True(r.Ok, r.Speech);
+        await vm.LoadAsync();
+        var row = Assert.Single(vm.Groups.SelectMany(g => g.Rules));
+        Assert.Equal("column", row.Rule.Action);
+        Assert.Equal("In PR", row.Rule.Column);
+        Assert.Contains("In PR", row.PlainSentence);
+
+        vm.EditCommand.Execute(row);
+        Assert.Equal(TrackerRulesViewModel.Move, vm.EditAction);
+        Assert.Equal("column:In PR", vm.EditTarget);
+        await vm.RemoveCommand.ExecuteAsync(row);
+        Assert.True(vm.IsEmpty);
+        vm.Dispose();
+    }
+
+    [EngineFact]
+    public async Task ClosingTheBoardQuestionForASessionThatDoesntAskIsAccepted()
+    {
+        await using var f = await StartAsync();
+        await RequireStubAsync(f);
+        var id = await Api(f).SessionNewAsync("build", "Board", "demo");
+        var r = await Api(f).RunAsync("session.tracker", Wire.Of(("id", id), ("dismiss", true)));
+        Assert.True(r.Ok, r.Speech);
+        var column = await Api(f).RunAsync("session.tracker", Wire.Of(("id", id), ("column", "In PR")));
+        Assert.True(column.Ok, column.Speech);
+        Assert.Equal("It doesn't ask about the board now.", column.Speech);
     }
 
     [EngineFact]

@@ -6,6 +6,7 @@ using MindWheel.Client.Connection;
 using MindWheel.Client.Engine;
 using MindWheel.Client.Phones;
 using MindWheel.Client.Platform;
+using MindWheel.Client.Structure;
 using MindWheel.Client.Rpc;
 using MindWheel.Client.Transport;
 using MindWheel.ViewModels.Infrastructure;
@@ -54,7 +55,7 @@ public sealed class EngineFixture : IAsyncDisposable
     public ConcurrentQueue<RemoteEvent> Events { get; } = new();
     public bool StartedByLocator { get; private set; }
 
-    public EngineFixture(bool phonesOverTls = true)
+    public EngineFixture(bool phonesOverTls = true, AppUpdater? updater = null, string? appVersion = null)
     {
         Directory.CreateDirectory(Path.Combine(Kb, "projects", "demo", "facts"));
         Directory.CreateDirectory(Path.Combine(Kb, "projects", "demo", "decisions"));
@@ -82,13 +83,14 @@ public sealed class EngineFixture : IAsyncDisposable
         File.WriteAllText(Path.Combine(Code, "site", "style.css"), "h1 { color: navy; }");
 
         // Nothing answers at that address, so a session that lost the connection waits for Try Again instead of the engine's check.
-        EngineEnvironment = new SystemEngineEnvironment(EngineJson, Binary, ["--kb", Kb, "--data", Data, "--plugin", Plugin],
+        string[] versionArguments = appVersion is null ? [] : ["--app-version", appVersion];
+        EngineEnvironment = new SystemEngineEnvironment(EngineJson, Binary, ["--kb", Kb, "--data", Data, "--plugin", Plugin, .. versionArguments],
             new Dictionary<string, string> { ["HOME"] = Home, ["CFFIXED_USER_HOME"] = Home, ["ZDOTDIR"] = Home, ["ANTHROPIC_BASE_URL"] = "http://127.0.0.1:9" });
         Locator = new EngineLocator(EngineEnvironment);
         Connection = new EngineConnection(Locator, new WebSocketConnector());
         Connection.Rpc.Events.Subscribe("*", e => Events.Enqueue(e));
         Phones = new PhoneFront(() => Connection.CurrentEngine, new EphemeralCertificateSource(), phonesOverTls);
-        Dispatcher = new PlatformServiceDispatcher(Services, Connection.Rpc, new MicrophoneOwner(), Phones, Network);
+        Dispatcher = new PlatformServiceDispatcher(Services, Connection.Rpc, new MicrophoneOwner(), Phones, Network, updater);
     }
 
     public async Task StartAsync()

@@ -171,49 +171,48 @@ public sealed partial class SessionTemplates : ResourceDictionary
         }
         chat.PropertyChanged += Follow;
         repeater.Unloaded += (_, _) => chat.PropertyChanged -= Follow;
-        KeepAtEnd(repeater, chat.Rows);
+        KeepAtEnd(repeater, chat.Rows, chat);
     }
 
     /// <summary>An outside session's conversation stays at its newest line as lines arrive, as a session's does.</summary>
     private void OnOutsideTranscriptLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is ItemsRepeater { DataContext: OutsideSessionViewModel outside } repeater) KeepAtEnd(repeater, outside.Rows);
+        if (sender is ItemsRepeater { DataContext: OutsideSessionViewModel outside } repeater) KeepAtEnd(repeater, outside.Rows, null);
     }
 
-    /// Opens a conversation at its newest message and stays there as messages arrive, unless the user scrolled up.
-    /// Nothing moves it while the user scrolls; following stops a real scroll away from the end and starts again only
-    /// at the end, so the two never fight over the position.
-    private static void KeepAtEnd(ItemsRepeater repeater, System.Collections.ObjectModel.ObservableCollection<ChatRowViewModel> rows)
+    /// Opens a conversation at its newest message and stays there as messages arrive, unless the user scrolled up
+    /// (<see cref="ChatFollow"/>). The user's own message, or a turn it started, takes it to the end (<c>EndWanted</c>);
+    /// a turn starting otherwise doesn't move it.
+    private static void KeepAtEnd(ItemsRepeater repeater, System.Collections.ObjectModel.ObservableCollection<ChatRowViewModel> rows, ChatViewModel? chat)
     {
         DependencyObject? node = repeater;
         while (node is not null and not ScrollViewer) node = VisualTreeHelper.GetParent(node);
         if (node is not ScrollViewer scroll) return;
-        var atEnd = true;
-        var scrolling = false;
+        var follow = new ChatFollow();
         void ToEnd() => repeater.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             scroll.UpdateLayout();
             scroll.ChangeView(null, scroll.ScrollableHeight, null, true);
         });
-        void Viewed(object? _, ScrollViewerViewChangedEventArgs e)
-        {
-            scrolling = e.IsIntermediate;
-            var gap = scroll.ScrollableHeight - scroll.VerticalOffset;
-            atEnd = atEnd ? gap < 60 : gap < 6;
-        }
+        void Viewed(object? _, ScrollViewerViewChangedEventArgs e) => follow.Viewed(scroll.ScrollableHeight - scroll.VerticalOffset, e.IsIntermediate);
         void Changed(object? _, NotifyCollectionChangedEventArgs e)
         {
-            if (e.Action == NotifyCollectionChangedAction.Reset) { atEnd = true; ToEnd(); }
-            else if (atEnd && !scrolling) ToEnd();
+            if (follow.RowsChanged(rows.Count)) ToEnd();
+        }
+        void Wanted(object? _, EventArgs e)
+        {
+            if (follow.Wanted()) ToEnd();
         }
         scroll.ViewChanged += Viewed;
         rows.CollectionChanged += Changed;
+        if (chat is not null) chat.EndWanted += Wanted;
         repeater.Unloaded += (_, _) =>
         {
             scroll.ViewChanged -= Viewed;
             rows.CollectionChanged -= Changed;
+            if (chat is not null) chat.EndWanted -= Wanted;
         };
-        ToEnd();
+        if (follow.RowsChanged(rows.Count)) ToEnd();
     }
 
     private async void OnStrategyMenuOpening(object sender, object e)
@@ -238,16 +237,38 @@ public sealed partial class SessionTemplates : ResourceDictionary
         }
     }
 
-    /// <summary>"Another State…" on a work item's board question: the type's states but the current one and Removed.</summary>
+    /// <summary>
+    /// "Another Column or State…" on a work item's board question: under Columns the board's columns but the one it is
+    /// in, under States the type's states but the current one and Removed.
+    /// </summary>
     private void OnTrackerStatesOpening(object sender, object e)
     {
         if (sender is not MenuFlyout menu || menu.Target?.DataContext is not TrackerAskViewModel ask) return;
         menu.Items.Clear();
-        foreach (var s in ask.OtherStates)
+        void Heading(string title) => menu.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        if (ask.HasOtherColumns)
         {
-            var item = new MenuFlyoutItem { Text = s };
-            item.Click += (_, _) => ask.MoveToCommand.Execute(s);
-            menu.Items.Add(item);
+            Heading("Columns");
+            foreach (var c in ask.OtherColumns)
+            {
+                var item = new MenuFlyoutItem { Text = c.Label };
+                item.Click += (_, _) => ask.MoveToColumnCommand.Execute(c.Name);
+                menu.Items.Add(item);
+            }
+        }
+        if (ask.HasOtherStates)
+        {
+            if (ask.HasOtherColumns)
+            {
+                menu.Items.Add(new MenuFlyoutSeparator());
+                Heading("States");
+            }
+            foreach (var s in ask.OtherStates)
+            {
+                var item = new MenuFlyoutItem { Text = s };
+                item.Click += (_, _) => ask.MoveToCommand.Execute(s);
+                menu.Items.Add(item);
+            }
         }
     }
 

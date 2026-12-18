@@ -112,6 +112,9 @@ public sealed partial class WaitingPanelViewModel : PageViewModel
         }
         Counted();
         await Task.WhenAll(cards.Select(c => c.LoadAsync()));
+        var empty = Cards.Where(c => !c.HasSomethingToAnswer).ToList();
+        foreach (var c in empty) Cards.Remove(c);
+        if (empty.Count > 0) Counted();
     }
 
     private void Counted()

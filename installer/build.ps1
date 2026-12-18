@@ -36,8 +36,9 @@ $runtime = Split-Path -Parent $core
 Get-ChildItem $runtime -Filter *.dll | Copy-Item -Destination $stage -Force
 
 Write-Host "== App $version ($rid)"
+# The version goes into MindWheel.exe, which compares it with the release feed and passes it to the engine.
 dotnet publish (Join-Path $repo "src\MindWheel.App\MindWheel.App.csproj") -c Release -p:Platform=$Platform -r $rid `
-    --self-contained true -o $stage
+    -p:Version=$version -p:InformationalVersion=$version --self-contained true -o $stage
 if ($LASTEXITCODE) { throw "dotnet publish failed" }
 
 Write-Host "== Plugin"

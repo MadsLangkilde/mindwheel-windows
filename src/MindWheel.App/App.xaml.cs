@@ -9,6 +9,7 @@ using MindWheel.Client.Json;
 using MindWheel.Client.Phones;
 using MindWheel.Client.Platform;
 using MindWheel.Client.Rpc;
+using MindWheel.Client.Structure;
 using MindWheel.Client.Transport;
 using MindWheel.Platform.Windows;
 using MindWheel.ViewModels.Settings;
@@ -45,6 +46,9 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
     public static ShellViewModel? Shell { get; private set; }
     public static UpdateCheckViewModel? Updates { get; private set; }
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    /// <summary>For the setup file of an update: tens of megabytes on a slow line.</summary>
+    private static readonly HttpClient DownloadHttp = new() { Timeout = TimeSpan.FromMinutes(30) };
+    private AppUpdater? _updater;
     public static bool KeepWorkingInBackground { get; set; }
     /// <summary>Whether a toast shows now: This PC's switch, and Settings → Notifications' "only when MindWheel isn't in front".</summary>
     public static ToastGate Toasts { get; } = new();
@@ -55,14 +59,19 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
         var ui = new WinUiDispatcher(_window.DispatcherQueue);
         var host = new WindowHost(_window);
         var rpc = new RpcChannel();
-        _connection = new EngineConnection(new EngineLocator(new SystemEngineEnvironment()), new WebSocketConnector(), rpc);
+        var updateHost = new WindowsUpdateHost(QuitForUpdateAsync);
+        var version = RunningVersion();
+        // The engine says which MindWheel runs (hello.appVersion), so a phone can offer an update: only for an installed copy.
+        var engineArguments = version is not null && updateHost.CannotUpdate() is null ? new[] { "--app-version", version } : Array.Empty<string>();
+        _connection = new EngineConnection(new EngineLocator(new SystemEngineEnvironment(extraArguments: engineArguments)), new WebSocketConnector(), rpc);
+        _updater = new AppUpdater(version, updateHost, FetchAsync, AppUpdater.HttpDownload(DownloadHttp, version));
         _services = new WindowsPlatformServices(host, Toasts.Allows, f => rpc.SendFrameAsync(f));
         _window.Activated += (_, e) => Toasts.WindowInFront = e.WindowActivationState != WindowActivationState.Deactivated;
         var microphone = new MicrophoneOwner();
         var connection = _connection;
         _phones = new PhoneFront(() => connection.CurrentEngine, new StoreCertificateSource());
         _network = new SystemNetworkInfo();
-        _dispatcher = new PlatformServiceDispatcher(_services, rpc, microphone, _phones, _network);
+        _dispatcher = new PlatformServiceDispatcher(_services, rpc, microphone, _phones, _network, _updater);
         _voice = new WindowsVoiceDevice();
 
         AppNotificationManager.Default.NotificationInvoked += (_, e) =>
@@ -90,7 +99,7 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
         };
 
         _window.Attach(Shell);
-        Updates = new UpdateCheckViewModel(Shell.Services, RunningVersion(), FetchAsync);
+        Updates = new UpdateCheckViewModel(Shell.Services, version, FetchAsync, _updater);
         _window.Attach(Updates);
         _ = Updates.CheckAsync(quiet: true);
         _window.AppWindow.Closing += (_, e) =>
@@ -203,6 +212,13 @@ public partial class App : Application, MindWheel.ViewModels.Infrastructure.IDes
     {
         _quitting = true;
         _window?.Close();
+    }
+
+    /// <summary>The setup file of an update runs and waits for MindWheel to go: quit, whatever "keep working in the background" says.</summary>
+    private Task QuitForUpdateAsync()
+    {
+        _window?.DispatcherQueue.TryEnqueue(Quit);
+        return Task.CompletedTask;
     }
 
     private async Task ShutDownAsync()

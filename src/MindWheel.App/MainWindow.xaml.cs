@@ -155,9 +155,17 @@ public sealed partial class MainWindow : Window
     private void ShowUpdate()
     {
         if (_updates is null) return;
-        UpdateBar.IsOpen = _updates.HasOffer;
-        UpdateBar.Title = _updates.OfferTitle;
-        UpdateBar.Message = string.Join("\n", new[] { _updates.RunningText }.Concat(_updates.Notes));
+        UpdateBar.IsOpen = _updates.IsShown;
+        UpdateBar.Title = _updates.BarTitle;
+        UpdateBar.Message = _updates.BarMessage;
+        UpdateBar.Severity = _updates.HasFailure ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
+        UpdateProgressBar.Visibility = _updates.IsUpdating ? Visibility.Visible : Visibility.Collapsed;
+        UpdateProgressBar.IsIndeterminate = _updates.ProgressIndeterminate;
+        UpdateProgressBar.Value = _updates.ProgressPercent;
+        UpdateOfferButtons.Visibility = _updates.ShowsOfferButtons ? Visibility.Visible : Visibility.Collapsed;
+        UpdateInstall.Visibility = _updates.CanUpdateInPlace ? Visibility.Visible : Visibility.Collapsed;
+        UpdateDownload.Style = _updates.CanUpdateInPlace ? null : (Style)Application.Current.Resources["AccentButtonStyle"];
+        UpdateFailedButtons.Visibility = _updates.HasFailure ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowMode()
@@ -243,6 +251,8 @@ public sealed partial class MainWindow : Window
 
     private void OnNeedsYou(object sender, RoutedEventArgs e) => _shell?.OpenNeedsYouCommand.Execute(null);
     private void OnProposedFacts(object sender, RoutedEventArgs e) => _shell?.OpenProposedFactsCommand.Execute(null);
+    private void OnUpdateInstall(object sender, RoutedEventArgs e) => _updates?.UpdateAndRestartCommand.Execute(null);
+    private void OnUpdateTryAgain(object sender, RoutedEventArgs e) => _updates?.TryAgainCommand.Execute(null);
     private void OnUpdateDownload(object sender, RoutedEventArgs e) => _updates?.DownloadCommand.Execute(null);
     private void OnUpdateSkip(object sender, RoutedEventArgs e) => _updates?.SkipCommand.Execute(null);
     private void OnUpdateLater(object sender, RoutedEventArgs e) => _updates?.LaterCommand.Execute(null);

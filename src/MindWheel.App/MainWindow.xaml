@@ -88,14 +88,26 @@
         <!-- A usage limit holds: across every screen, in the layout. -->
         <InfoBar x:Name="LimitBar" Grid.Row="2" Margin="12,0,12,4" IsClosable="False" Severity="Warning" />
 
-        <!-- A newer MindWheel: Download, Skip This Version, Later. -->
+        <!-- A newer MindWheel: Update and Restart (or Download where it can't install it itself), Skip This Version, Later;
+             while it updates, its progress; when an update failed, why, with Try Again. -->
         <InfoBar x:Name="UpdateBar" Grid.Row="3" Margin="12,0,12,4" IsClosable="False" Severity="Informational">
             <InfoBar.Content>
-                <controls:WrapPanel Margin="0,0,0,8">
-                    <Button Content="Download" Style="{StaticResource AccentButtonStyle}" Click="OnUpdateDownload" />
-                    <Button Content="Skip This Version" Click="OnUpdateSkip" />
-                    <Button Content="Later" Click="OnUpdateLater" />
-                </controls:WrapPanel>
+                <StackPanel Margin="0,0,0,8" Spacing="6">
+                    <ProgressBar x:Name="UpdateProgressBar" Minimum="0" Maximum="100" />
+                    <controls:WrapPanel x:Name="UpdateOfferButtons">
+                        <Button x:Name="UpdateInstall" Style="{StaticResource AccentButtonStyle}" Click="OnUpdateInstall"
+                                ToolTipService.ToolTip="Downloads it, checks it is the right file, installs it and opens MindWheel again">
+                            <TextBlock Text="Update and Restart" TextWrapping="Wrap" />
+                        </Button>
+                        <Button x:Name="UpdateDownload" Content="Download" Click="OnUpdateDownload" />
+                        <Button Content="Skip This Version" Click="OnUpdateSkip" />
+                        <Button Content="Later" Click="OnUpdateLater" />
+                    </controls:WrapPanel>
+                    <controls:WrapPanel x:Name="UpdateFailedButtons">
+                        <Button Content="Try Again" Style="{StaticResource AccentButtonStyle}" Click="OnUpdateTryAgain" />
+                        <Button Content="Later" Click="OnUpdateLater" />
+                    </controls:WrapPanel>
+                </StackPanel>
             </InfoBar.Content>
         </InfoBar>
 

@@ -47,6 +47,10 @@ public sealed partial class FactoryEditorViewModel : PageViewModel
     public bool ResumeStarted { get => Draft.ResumeStarted; set => Edit(Draft.SetBool("resumeStarted", value)); }
     public bool OpenPRs { get => Draft.OpenPRs; set => Edit(Draft.SetBool("openPRs", value)); }
     public bool CompletePRs { get => Draft.CompletePRs; set => Edit(Draft.SetBool("completePRs", value)); }
+    /// <summary>Ask before moving merged work to Done (off: it moves there by itself once merged).</summary>
+    public bool AskBeforeDone { get => Draft.AskBeforeDone; set => Edit(Draft.SetBool("askBeforeDone", value)); }
+    public const string AskBeforeDoneTitle = "Ask me before moving merged work to Done";
+    public const string AskBeforeDoneDetail = "Off, an item moves to Done by itself once its work is merged.";
 
     /// <summary>The four ways of delivering code as one choice; picking one sets openPRs, completePRs and mergeToMain.</summary>
     public IReadOnlyList<DeliveryWay> DeliveryWays => Options.Delivery;

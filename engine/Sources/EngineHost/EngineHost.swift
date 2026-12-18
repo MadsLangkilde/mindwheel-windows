@@ -56,6 +56,7 @@ public final class EngineHost {
         engine.platform.presenter = shell
         engine.platform.notifier = shell
         engine.platform.speech = shell
+        engine.platform.updater = ShellUpdater(shell: shell, runningVersion: options.appVersion)
         server = WebSocketServer(port: options.port)
         actionEndpoint = LoopbackActionEndpoint(layer: engine.actions)
         engine.platform.actionEndpoint = actionEndpoint
@@ -115,6 +116,7 @@ public final class EngineHost {
         remote.desktopServices = ShellServices.services
         remote.onDesktop = { [weak self] _, connected in self?.desktopChanged(connected) }
         remote.onClientEvent = { [weak self] _, name, data in self?.shell.received(name, data) }
+        shell.onUpdateProgress = { [weak self] p in self?.engine.appUpdates.report(p) }
         let token = token
         server.shouldAccept = { request in
             switch request.path.split(separator: "?").first.map(String.init) ?? "/" {

@@ -33,7 +33,7 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
 
     public string Title => Session.Title;
     public bool IsBlocked => Session.State == "blocked";
-    public string StateTitle => SessionGroups.StateTitle(Session.State);
+    public string StateTitle => SessionGroups.StateTitle(Session);
     /// <summary>Where it is: Plan or Build, and its scope.</summary>
     public string Place => string.Join(" · ", new[] { Session.Space == "build" ? "Build" : "Plan", Session.Scope ?? "" }.Where(x => x.Length > 0));
     public string ReplyPlaceholder => $"Answer {Title}…";
@@ -67,27 +67,36 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
             var log = new ChatLog();
             log.Apply(await services.Api.SessionGetAsync(Session.Id, 0), 0);
             var q = TranscriptRows.OpenQuestion(log.Items, log.Session ?? Session);
-            CanAnswer = TranscriptRows.CanAnswer(log.Session?.Busy ?? Session.Busy, q);
-            var shown = q?.Reply ?? log.Items.LastOrDefault(i => i.Role == "assistant");
-            var text = shown is null ? "" : ChoiceBlocks.WithoutBlocks(shown.Text).Trim();
-            Tail = text.Length > 600 ? "…" + text[^600..] : text;
-            Previews = shown?.Previews;
-            IsMulti = q?.Choices.Multi == true;
+            var listed = (log.Session ?? Session).Question ?? Session.Question;
+            CanAnswer = TranscriptRows.CanAnswer(log.Session?.Busy ?? Session.Busy, q) || (q is null && listed is not null);
+            var shown = q?.Reply ?? (listed is null ? log.Items.LastOrDefault(i => i.Role == "assistant") : null);
+            var text = ChoiceBlocks.WithoutBlocks(shown?.Text ?? listed?.Text ?? "").Trim();
+            Tail = Shorten(text);
+            Previews = shown?.Previews ?? listed?.Previews;
+            IsMulti = q?.Choices.Multi ?? listed?.Multi ?? false;
             Choices.Clear();
-            foreach (var o in q?.Choices.Options ?? []) Choices.Add(new ChoiceOptionViewModel(o));
+            // The transcript's question, else the one the list names (its options also from a plain list it asks from).
+            foreach (var o in q?.Choices.Options ?? listed?.Options ?? []) Choices.Add(new ChoiceOptionViewModel(o));
             if (Session.Asks is { } a && Choices.Count == 0)
                 foreach (var o in a.Options) Choices.Add(new ChoiceOptionViewModel(o));
             Denials.Clear();
-            if (IsBlocked) foreach (var d in log.Denials) Denials.Add(d);
-            HasOpenQuestion = q is not null;
+            foreach (var d in IsBlocked && log.Denials.Count > 0 ? log.Denials : Session.Denials) Denials.Add(d);
+            HasOpenQuestion = q is not null || listed is not null;
             if (log.Session?.TrackerAsk is { } ask && ask.Key != TrackerAsk?.Ask.Key)
                 TrackerAsk = new TrackerAskViewModel(services, Session.Id, ask, reload);
             else if (log.Session is { TrackerAsk: null }) TrackerAsk = null;
         }
         catch (Exception)
         {
-            Tail = "";
-            Previews = null;
+            // What the list said it asks still answers it.
+            Tail = Shorten(ChoiceBlocks.WithoutBlocks(Session.Question?.Text ?? "").Trim());
+            Previews = Session.Question?.Previews;
+            IsMulti = Session.Question?.Multi == true;
+            Choices.Clear();
+            foreach (var o in Session.Question?.Options ?? Session.Asks?.Options ?? []) Choices.Add(new ChoiceOptionViewModel(o));
+            Denials.Clear();
+            foreach (var d in Session.Denials) Denials.Add(d);
+            HasOpenQuestion = Session.Question is not null;
         }
         OnPropertyChanged(nameof(HasChoices));
         OnPropertyChanged(nameof(HasDenials));
@@ -97,7 +106,18 @@ public sealed partial class NeedsYouCardViewModel(AppServices services, SessionI
         OnPropertyChanged(nameof(ShowsTail));
         OnPropertyChanged(nameof(CanDismiss));
         OnPropertyChanged(nameof(ShowsReply));
+        OnPropertyChanged(nameof(HasSomethingToAnswer));
     }
+
+    private static string Shorten(string text) => text.Length > 600 ? "…" + text[^600..] : text;
+
+    /// <summary>
+    /// It has something to answer: a question (with its options when it has some), what it was refused, where its
+    /// work item goes, a question to the overview, archiving, a folder to trust or a prompt in Claude Code. A card
+    /// without any isn't shown: nothing says "needs you" with nothing to answer.
+    /// </summary>
+    public bool HasSomethingToAnswer => HasOpenQuestion || HasChoices || HasDenials || ShowsTrackerAsk || HasAsk || AsksArchive
+        || Session.OffersArchive || Session.TrustAsk is not null || Session.Background?.Prompt is not null;
 
     [RelayCommand]
     private async Task PickAsync(ChoiceOptionViewModel option)
@@ -320,6 +340,8 @@ public sealed partial class NeedsYouViewModel : PageViewModel
             ProposedFacts = 0;
         }
         await Task.WhenAll(cards.Select(c => c.LoadAsync()));
+        foreach (var empty in Cards.Where(c => !c.HasSomethingToAnswer).ToList()) Cards.Remove(empty);
+        OnPropertyChanged(nameof(IsEmpty));
     }
 
     [RelayCommand] private void OpenFactory(FactoryQuestionsRow row) => Services.Navigator.OpenSection("factories");

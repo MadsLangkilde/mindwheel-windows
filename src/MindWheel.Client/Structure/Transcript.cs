@@ -179,7 +179,7 @@ public static class TranscriptRows
         if (reply.Role != "assistant" || reply.From is not null || reply.Dismissed) return null;
         for (var i = at + 1; i < items.Count; i++)
             if (items[i].Role is "user" or "error") return null;
-        return ChoiceBlocks.Trailing(reply.Text) is { } choices ? new WaitingQuestion(at, reply, choices) : null;
+        return ChoiceBlocks.Choices(reply.Text) is { } choices ? new WaitingQuestion(at, reply, choices) : null;
     }
 
     /// <summary>Whether a reply can go now: always while it waits, and while Claude works only to answer its question.</summary>

@@ -242,6 +242,71 @@ struct EngineHostTests {
         }
     }
 
+    @Test func updatesMindWheelThroughTheShell() async throws {
+        let kb = try TempKB()
+        var options = kb.options()
+        options.appVersion = "0.3.0"
+        let host = EngineHost(options: options)
+        host.onExit = { _ in }
+        finishedHosts.append(host)
+        try host.start()
+        defer { host.stop() }
+        #expect(host.engine.platform.updater?.runningVersion == "0.3.0")
+
+        // Without a shell nothing can be checked.
+        await #expect(throws: (any Error).self) { _ = try await host.engine.appUpdates.check() }
+
+        let shell = try TestClient(port: host.port)
+        shell.answer = { method, params in
+            switch method {
+            case "platform.update.check":
+                return ["running": "0.3.0", "available": true, "canInstall": true,
+                        "latest": ["version": "0.4.0", "title": "Faster", "notes": ["Quicker boards"], "beta": false]]
+            case "platform.update.install": return ["started": true, "version": params["version"] ?? .null]
+            case "platform.voices": return ["voices": []]
+            default: return nil
+            }
+        }
+        _ = try await shell.result("hello", ["token": .string(host.token), "client": "desktop", "platform": "windows"])
+
+        let check = try await shell.result("app.update.check")
+        #expect(check["running"]?.string == "0.3.0")
+        #expect(check["latest"]?["version"]?.string == "0.4.0")
+        #expect(check["latest"]?["notes"] == ["Quicker boards"])
+        #expect(check["canInstall"]?.bool == true)
+        #expect(check["state"]?.string == "idle")
+
+        let started = try await shell.result("app.update.install", ["version": "0.4.0"])
+        #expect(started["started"]?.bool == true)
+        let asked = try await shell.requestFromEngine("platform.update.install")
+        #expect(asked["version"]?.string == "0.4.0")
+
+        // The shell's steps reach the engine's update centre, and so the phones.
+        shell.emit("platform.update.progress", ["version": "0.4.0", "phase": "downloading", "fraction": .number(0.5), "message": "Downloading MindWheel 0.4.0…"])
+        var deadline = Date().addingTimeInterval(5)
+        while host.engine.appUpdates.last?.fraction != 0.5, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        #expect(host.engine.appUpdates.state == .downloading)
+        #expect(host.engine.appUpdates.installing == "0.4.0")
+
+        shell.emit("platform.update.progress", ["version": "0.4.0", "phase": "failed", "message": "The download didn't match its checksum."])
+        deadline = Date().addingTimeInterval(5)
+        while host.engine.appUpdates.state != .idle, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        #expect(host.engine.appUpdates.state == .idle)
+        #expect(host.engine.appUpdates.installing == nil)
+    }
+
+    @Test func readsTheShellsUpdateAnswers() throws {
+        let c = ShellUpdater.check(["running": "0.3.0", "canInstall": false, "reason": "A development build.", "latest": .null], running: nil)
+        #expect(c.running == "0.3.0")
+        #expect(c.latest == nil)
+        #expect(!c.canInstall)
+        #expect(c.reason == "A development build.")
+        #expect(ShellUpdater.progress(["version": "1.0", "phase": "verifying", "message": "Checking"])?.phase == .verifying)
+        #expect(ShellUpdater.progress(["version": "1.0", "phase": "sideways"]) == nil)
+        #expect(try HostOptions.parse(["--app-version", "0.5.1"]).appVersion == "0.5.1")
+        #expect(try HostOptions.parse([]).appVersion == nil)
+    }
+
     @Test func aForwardedPhonePairsAndSaysHello() async throws {
         try await withHost { host, _ in
             let fingerprint = String(repeating: "ab", count: 32)

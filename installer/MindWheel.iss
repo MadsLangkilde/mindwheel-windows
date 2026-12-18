@@ -55,6 +55,8 @@ Filename: "winget.exe"; Parameters: "install --id Python.Python.3.12 -e --scope 
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""irm https://claude.ai/install.ps1 | iex"""; \
   StatusMsg: "Installing Claude Code..."; Flags: waituntilterminated; Tasks: tools; Check: NeedsClaude
 Filename: "{app}\MindWheel.exe"; Description: "Open MindWheel"; Flags: nowait postinstall skipifsilent
+; An update MindWheel ran itself (silently, /UPDATE=1): open it again when done.
+Filename: "{app}\MindWheel.exe"; Flags: nowait; Check: IsUpdate
 
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/F /IM mindwheel-engine.exe"; Flags: runhidden; RunOnceId: "StopEngine"
@@ -108,10 +110,26 @@ begin
   Result := NeedsGit or NeedsPython or NeedsClaude;
 end;
 
+{ MindWheel updating itself starts this setup file with /VERYSILENT /UPDATE=1 and then quits. }
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
+
 function InitializeSetup: Boolean;
 var
-  Code: Integer;
+  Code, Waited: Integer;
 begin
+  { An update: wait (up to a minute) for MindWheel's window to let go of its files; it holds this mutex while it runs. }
+  if IsUpdate then
+  begin
+    Waited := 0;
+    while CheckForMutexes('MindWheel.Shell') and (Waited < 60000) do
+    begin
+      Sleep(250);
+      Waited := Waited + 250;
+    end;
+  end;
   { An open MindWheel engine would keep its files locked. }
   Exec('taskkill.exe', '/F /IM mindwheel-engine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Result := True;

@@ -13,7 +13,8 @@ public sealed record ReleaseFeed(string? Page, IReadOnlyList<ReleaseFeed.Release
     public static readonly Uri FeedUrl = new("https://software.guldfisklabs.com/mindwheel/releases.json");
     public const string ProductPage = "https://software.guldfisklabs.com/mindwheel/";
 
-    public sealed record Download(string? Url, string? Store);
+    /// <summary>A platform's download: with <see cref="Sha256"/> (64 hex digits, lower case) MindWheel can fetch and check it itself.</summary>
+    public sealed record Download(string? Url, string? Store, string? Sha256 = null, long? Size = null);
 
     public sealed record Release(string Version, bool Beta, string? Title, IReadOnlyList<string> Notes, IReadOnlyDictionary<string, Download> Platforms);
 
@@ -27,7 +28,7 @@ public sealed record ReleaseFeed(string? Page, IReadOnlyList<ReleaseFeed.Release
             var platforms = new Dictionary<string, Download>();
             if (r.Obj("platforms") is { } ps)
                 foreach (var (key, value) in ps)
-                    if (value is JsonObject d) platforms[key] = new Download(WebUrl(d.Str("url")), WebUrl(d.Str("store")));
+                    if (value is JsonObject d) platforms[key] = new Download(WebUrl(d.Str("url")), WebUrl(d.Str("store")), Sha256(d.Str("sha256")), d.Long("size"));
             releases.Add(new Release(version, r.Bool("beta") == true, NonEmpty(r.Str("title")),
                 r.Strings("notes").Select(NonEmpty).OfType<string>().ToList(), platforms));
         }
@@ -41,6 +42,13 @@ public sealed record ReleaseFeed(string? Page, IReadOnlyList<ReleaseFeed.Release
         .Where(x => x.v is not null && x.v.CompareTo(running) > 0)
         .GroupBy(x => x.v!).Select(g => g.First())
         .OrderByDescending(x => x.v!).Select(x => x.r).ToList();
+
+    /// <summary>A SHA-256 in hex, lower-cased; null for anything else.</summary>
+    public static string? Sha256(string? text)
+    {
+        var t = text?.Trim().ToLowerInvariant() ?? "";
+        return t.Length == 64 && t.All(char.IsAsciiHexDigit) ? t : null;
+    }
 
     private static string? NonEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 

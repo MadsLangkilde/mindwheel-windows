@@ -197,13 +197,32 @@
                                                             <HyperlinkButton Tag="OpenCard" Click="OnCommand" Padding="0">
                                                                 <TextBlock TextWrapping="Wrap" Text="{x:Bind Card.Heading}" />
                                                             </HyperlinkButton>
-                                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Card.Now}" Visibility="{x:Bind views:Ui.VisibleText(Card.Now)}" />
+                                                            <!-- What it does now; a gently pulsing green dot while its session runs a turn. -->
+                                                            <Grid ColumnSpacing="6" Visibility="{x:Bind views:Ui.VisibleText(NowLine)}">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <controls:PulseDot VerticalAlignment="Top" Margin="0,5,0,0" Visibility="{x:Bind IsWorking}" />
+                                                                <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{x:Bind NowLine}" />
+                                                            </Grid>
+                                                            <!-- In Working but its session doesn't run: what it waits for, not a working indicator. -->
+                                                            <Grid ColumnSpacing="6" Visibility="{x:Bind views:Ui.VisibleText(StateLine)}">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <FontIcon Glyph="{x:Bind StateGlyph}" FontSize="12" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                                <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{x:Bind StateLine}" />
+                                                            </Grid>
+                                                            <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Visibility="{x:Bind views:Ui.VisibleText(LandingTitle)}" ToolTipService.ToolTip="{x:Bind LandingDetail}">
+                                                                <TextBlock Style="{StaticResource ChipText}" Text="{x:Bind LandingTitle}" />
+                                                            </Border>
                                                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Card.SessionTitle}" Visibility="{x:Bind views:Ui.VisibleText(Card.SessionTitle)}" />
                                                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Card.QuestionsText}" Visibility="{x:Bind views:Ui.VisibleText(Card.QuestionsText)}" />
                                                             <!-- What its session's question shows to look at: above the question, which may still name the files. -->
                                                             <Button Content="{x:Bind PreviewsTitle}" Command="{x:Bind OpenPreviewsCommand}" Visibility="{x:Bind HasPreviews}" />
                                                             <TextBlock Style="{StaticResource Body}" Text="{x:Bind WaitText}" Visibility="{x:Bind views:Ui.VisibleText(WaitText)}" />
-                                                            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind Card.Busy}" />
                                                             <!-- An open pull request the factory leaves to the user: their word on it, in place. -->
                                                             <StackPanel Spacing="6" Margin="0,4,0,0" Visibility="{x:Bind ShowsReview}">
                                                                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind PrTitle}" Visibility="{x:Bind views:Ui.VisibleText(PrTitle)}" />
@@ -497,6 +516,12 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
+                    <CheckBox IsChecked="{x:Bind AskBeforeDone, Mode=TwoWay}">
+                        <StackPanel>
+                            <TextBlock Text="{x:Bind editors:FactoryEditorViewModel.AskBeforeDoneTitle}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind editors:FactoryEditorViewModel.AskBeforeDoneDetail}" />
+                        </StackPanel>
+                    </CheckBox>
 
                     <TextBlock Style="{StaticResource SectionHeader}" Text="How long" />
                     <ComboBox Header="Runs" ItemsSource="{x:Bind Options.Duration}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding Duration, Mode=TwoWay}" />

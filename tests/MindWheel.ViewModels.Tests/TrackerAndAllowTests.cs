@@ -107,7 +107,12 @@ public sealed class TrackerAndAllowTests
         var ask = vm.TrackerAsk!;
         Assert.StartsWith("Implementation started on #4211", ask.Question);
         Assert.True(ask.HasReason);
-        Assert.Equal("Move to Active", ask.SuggestedTitle);
+        Assert.Equal("Set to Active", ask.PrimaryTitle);
+        Assert.Equal("Move #4211 on the board?", ask.Headline);
+        Assert.Equal("PBI · New · Azure DevOps", ask.WhereItIs);
+        Assert.Equal("Implementation started.", ask.Happening);
+        Assert.Equal("Another State…", ask.OthersTitle);
+        Assert.False(ask.HasOtherColumns);
         Assert.Equal(["Active", "Resolved", "Done"], ask.OtherStates);
         Assert.False(ask.TypesState);
         Assert.Equal([TrackerAskViewModel.JustOnce, "Every time for PBIs in Shop", "Every time for PBIs tagged web in Shop"], ask.Remember.Select(r => r.Title));
@@ -160,7 +165,7 @@ public sealed class TrackerAndAllowTests
         var vm = new ChatViewModel(w.Services, "s1", space: "build");
         await vm.LoadAsync();
         var ask = vm.TrackerAsk!;
-        Assert.False(ask.HasSuggested);
+        Assert.False(ask.HasPrimary);
         Assert.False(ask.HasOtherStates);
         Assert.True(ask.TypesState);
         Assert.False(ask.CanMoveTyped);
@@ -315,11 +320,13 @@ public sealed class TrackerAndAllowTests
         Assert.Contains(w.Rpc.ActionsNamed("tracker.rules"), p => p.Str("scope") == "shop");
         Assert.Equal(["", "Product Backlog Item", "Bug"], vm.Types.Select(t => t.Id));
         vm.EditType = "Product Backlog Item";
-        vm.EditAction = "set";
-        Assert.True(vm.PicksState);
+        vm.EditAction = TrackerRulesViewModel.Move;
+        Assert.True(vm.PicksTarget);
         Assert.Equal(["New", "Active"], vm.States);
         Assert.False(vm.CanSave);
-        vm.EditState = "Active";
+        Assert.Equal("Choose…", vm.TargetTitle);
+        vm.PickTargetCommand.Execute(vm.Targets.Single(t => t.Title == "Active"));
+        Assert.Equal("Active", vm.TargetTitle);
         vm.EditTag = " web ";
         await vm.SaveCommand.ExecuteAsync(null);
 
@@ -344,7 +351,7 @@ public sealed class TrackerAndAllowTests
         vm.AddCommand.Execute(null);
         vm.EditScope = "app";
         Assert.Equal(["", .. TrackerRulesViewModel.CommonTypes], vm.Types.Select(t => t.Id));
-        vm.EditAction = "set";
+        vm.EditAction = TrackerRulesViewModel.Move;
         Assert.True(vm.TypesState);
         Assert.False(vm.PicksState);
     }
