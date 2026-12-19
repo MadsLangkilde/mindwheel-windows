@@ -27,9 +27,6 @@ public sealed partial class PlanTemplates : ResourceDictionary
 
     private void OnCommand(object sender, RoutedEventArgs e) => PageCommands.Run(sender);
 
-    /// <summary>A suggestion's note box: the note goes to the page that adds it.</summary>
-    private void OnSuggestionNote(object sender, TextChangedEventArgs e) => SuggestionNoteBox.Changed(sender);
-
     private void OnMeetingsView(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string view } && PageCommands.Page is MeetingsViewModel page) page.ShowsNotes = view == "notes";

@@ -117,6 +117,20 @@ public sealed class December18Tests
         Assert.Equal("Needs you", SessionGroups.StateTitle(s));
     }
 
+    // MARK: The folder card's name and place (KBCore's ForeignFoldersTests)
+
+    [Theory]
+    [InlineData("~/work/other", "other", "~/work")]
+    [InlineData("~/projects/clients/acme/app", "app", "…/acme")]
+    [InlineData("~/repo", "repo", "~")]
+    [InlineData("/srv/repo/", "repo", "/srv")]
+    [InlineData("/repo", "repo", "/")]
+    [InlineData(@"C:\Users\me\src\app", "app", @"…\src")]
+    public void AFolderIsItsNameInItsShortenedParent(string path, string name, string parent)
+    {
+        Assert.Equal((name, parent), FolderName.Short(path));
+    }
+
     // MARK: Updating MindWheel
 
     [Fact]

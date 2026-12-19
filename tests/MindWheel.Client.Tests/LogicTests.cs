@@ -356,6 +356,17 @@ public sealed class MarkdownTextTests
         Assert.DoesNotContain(pieces, p => p.Text.Contains("**") || p.Text.Contains('#') || p.Text.Contains("```"));
     }
 
+    /// <summary>A fenced block, with a language or not, is one piece of its lines as written: the message's TextBlock wraps it, nothing scrolls sideways.</summary>
+    [Fact]
+    public void AFencedBlockKeepsItsLongLinesWhole()
+    {
+        var longLine = string.Join(" ", Enumerable.Repeat("a fairly long line of output", 12));
+        var pieces = MindWheel.Client.Structure.MarkdownText.Pieces($"Here:\n```text\n{longLine}\nsecond\n```\nDone.");
+        var code = Assert.Single(pieces, p => p.Code);
+        Assert.Equal(longLine + "\nsecond", code.Text);
+        Assert.DoesNotContain(pieces, p => p.Text.Contains("```") || p.Text.Contains("text\n"));
+    }
+
     [Fact]
     public void PlainTextStaysAsItIs()
     {

@@ -53,7 +53,59 @@
                     <HyperlinkButton Visibility="{x:Bind ShowsFolded, Mode=OneWay}" Command="{x:Bind ToggleCommand}" Padding="0">
                         <TextBlock Style="{StaticResource Body}" Text="{x:Bind FoldedText}" />
                     </HyperlinkButton>
-                    <TextBlock Style="{StaticResource Body}" views:Linked.Pieces="{x:Bind Pieces}" IsTextSelectionEnabled="True" Visibility="{x:Bind ShowsFull, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource Body}" views:Linked.Pieces="{x:Bind Pieces}" IsTextSelectionEnabled="True" Visibility="{x:Bind ShowsPlainText, Mode=OneWay}" />
+                    <!-- A message with long pastes: each where it was pasted, a pill that opens it in place (Collapse, Copy). -->
+                    <ItemsRepeater ItemsSource="{x:Bind Parts}" Visibility="{x:Bind ShowsParts, Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="6" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="sessions:MessagePartViewModel">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Body}" views:Linked.Pieces="{x:Bind Pieces}" IsTextSelectionEnabled="True" Visibility="{x:Bind IsText}" />
+                                    <Button Command="{x:Bind ExpandCommand}" Visibility="{x:Bind ShowsPill, Mode=OneWay}" HorizontalAlignment="Left" HorizontalContentAlignment="Left"
+                                            MaxWidth="480" Padding="10,6" CornerRadius="14" ToolTipService.ToolTip="Show the pasted text" AutomationProperties.Name="{x:Bind Label}">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE77F;" FontSize="14" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Label}" />
+                                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind FirstLine}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" Opacity="0.8" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                    <Border Visibility="{x:Bind ShowsOpen, Mode=OneWay}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                        <StackPanel Spacing="6">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="&#xE77F;" FontSize="12" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{x:Bind Label}" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                                                    <Button Command="{x:Bind CollapseCommand}" Background="Transparent" BorderThickness="0" Padding="6,2">
+                                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:MessagePartViewModel.CollapseTitle}" />
+                                                    </Button>
+                                                    <Button Click="OnCopyPaste" Background="Transparent" BorderThickness="0" Padding="6,2" ToolTipService.ToolTip="Copy the pasted text">
+                                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind sessions:MessagePartViewModel.CopyTitle}" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                            <ScrollViewer MaxHeight="400" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Text}" IsTextSelectionEnabled="True" />
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
                     <HyperlinkButton Content="Fold" Visibility="{x:Bind views:SessionTemplates.Both(IsFromSomeoneElse, IsExpanded), Mode=OneWay}" Command="{x:Bind ToggleCommand}" Padding="0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:Ui.Lines(PastOptions)}" Visibility="{x:Bind HasPastOptions}" />
                     <!-- The question the session waits on: its options are buttons on its reply, also when Claude wrote more after it. A click answers at once; several can be ticked in a multi question. -->
@@ -178,6 +230,43 @@
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
             </Grid>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- A suggestion (from a session, or on an entry): the title line and one line of what it says, all of it in the
+         tooltip, a click opens the entry; Add and Dismiss left-aligned under it, a quiet "Add with a Note…" that opens
+         the note field and "No Note" that closes it. -->
+    <DataTemplate x:Key="SuggestionCardTemplate" x:DataType="knowledge:SuggestionCardViewModel">
+        <StackPanel Spacing="6" Margin="0,0,0,10">
+            <Button Command="{x:Bind OpenCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0" Background="Transparent" BorderThickness="0"
+                    ToolTipService.ToolTip="{x:Bind More, Mode=OneWay}" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                <StackPanel Spacing="2">
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Chip}" VerticalAlignment="Top" Visibility="{x:Bind HasSection, Mode=OneWay}">
+                            <TextBlock Style="{StaticResource ChipText}" Text="{x:Bind SectionTitle, Mode=OneWay}" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title, Mode=OneWay}" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Detail, Mode=OneWay}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasDetail, Mode=OneWay}" />
+                </StackPanel>
+            </Button>
+            <TextBox PlaceholderText="Note to work in when adding" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140"
+                     Text="{x:Bind Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind IsNoting, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" />
+            <controls:WrapPanel HorizontalAlignment="Left">
+                <Button Content="{x:Bind AddTitle, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AddCommand}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind AddTooltip, Mode=OneWay}" />
+                <Button Content="Dismiss" Command="{x:Bind DismissCommand}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" />
+                <Button Command="{x:Bind StartNoteCommand}" Visibility="{x:Bind IsNotNoting, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Secondary}" Text="Add with a Note…" />
+                </Button>
+                <Button Command="{x:Bind NoNoteCommand}" Visibility="{x:Bind IsNoting, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Secondary}" Text="No Note" />
+                </Button>
+                <ProgressRing IsActive="{x:Bind IsAdding, Mode=OneWay}" Width="16" Height="16" />
+            </controls:WrapPanel>
         </StackPanel>
     </DataTemplate>
 
@@ -630,38 +719,46 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- It works in a repository that isn't a project: add it, also to the chosen scope, or not. -->
+                        <!-- It works in a repository that isn't a project: "Add <name> as a project?", one quiet line with the
+                             whole path in its tooltip, an X that is Not Now; add it, also to the chosen scope, or not. -->
                         <Border Style="{StaticResource Card}" Visibility="{x:Bind HasForeignFolder, Mode=OneWay}">
-                            <StackPanel Spacing="6">
-                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind ForeignFolderText, Mode=OneWay}" />
-                                <controls:WrapPanel>
-                                    <Button Content="Add as a Project" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AddFolderCommand}" />
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE8F4;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2" ToolTipService.ToolTip="{x:Bind ForeignFolder, Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource Body}">
+                                            <Run Text="Add " /><Run Text="{x:Bind FolderName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" as a project?" />
+                                        </TextBlock>
+                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind FolderLine, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Command="{x:Bind NotNowFolderCommand}" VerticalAlignment="Top" Padding="4" Background="Transparent" BorderThickness="0"
+                                            ToolTipService.ToolTip="Not now" AutomationProperties.Name="Close">
+                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                    </Button>
+                                </Grid>
+                                <controls:WrapPanel HorizontalAlignment="Left">
+                                    <Button Content="Add as a Project" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AddFolderCommand}" ToolTipService.ToolTip="{x:Bind AddFolderTooltip, Mode=OneWay}" />
                                     <Button Content="{x:Bind AddToScopeText, Mode=OneWay}" Command="{x:Bind AddFolderToScopeCommand}" Visibility="{x:Bind HasFolderScope, Mode=OneWay}" />
                                     <Button Content="Not Now" Command="{x:Bind NotNowFolderCommand}" />
-                                    <Button Content="Never for This Folder" Command="{x:Bind NeverFolderCommand}" />
+                                    <Button Command="{x:Bind NeverFolderCommand}" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                            ToolTipService.ToolTip="{x:Bind NeverFolderTooltip, Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource Secondary}" Text="Never for This Folder" />
+                                    </Button>
                                 </controls:WrapPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- Suggested by this session: each where it would go, Add or Dismiss. -->
+                        <!-- Suggested by this session: the title line and one line of what it says (a click opens it), Add and
+                             Dismiss under it; a note to work in only after "Add with a Note…". -->
                         <Border Style="{StaticResource Card}" Visibility="{x:Bind HasSuggestions, Mode=OneWay}">
                             <StackPanel Spacing="6">
                                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Suggested by this session" />
-                                <ItemsRepeater ItemsSource="{x:Bind Suggestions}">
-                                    <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="proto:Suggestion">
-                                            <StackPanel Spacing="2" Margin="0,0,0,8">
-                                                <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
-                                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind views:SessionTemplates.SuggestionLine(Section, Summary)}" />
-                                                <TextBox PlaceholderText="Note to work in when adding (optional)" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140" Tag="{x:Bind Id}" TextChanged="OnSuggestionNote" />
-                                                <controls:WrapPanel>
-                                                    <Button Content="Add" Tag="AddSuggestion" Click="OnCommand" />
-                                                    <Button Content="Dismiss" Tag="DismissSuggestion" Click="OnCommand" />
-                                                </controls:WrapPanel>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsRepeater.ItemTemplate>
-                                </ItemsRepeater>
+                                <ItemsRepeater ItemsSource="{x:Bind Suggestions}" ItemTemplate="{StaticResource SuggestionCardTemplate}" />
                                 <controls:WrapPanel Visibility="{x:Bind CanAddAllSuggestions, Mode=OneWay}">
                                     <Button Content="Add All" Command="{x:Bind AddAllSuggestionsCommand}" />
                                     <Button Content="Dismiss All" Command="{x:Bind DismissAllSuggestionsCommand}" />
@@ -771,31 +868,6 @@
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
-                    <!-- Long pastes wait here as chips instead of filling the box; a click shows the text. -->
-                    <ItemsRepeater ItemsSource="{x:Bind Pastes}" Layout="{StaticResource ChipWrapLayout}" Visibility="{x:Bind HasPastes, Mode=OneWay}">
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="structure:PastedText">
-                                <StackPanel Orientation="Horizontal" Spacing="2">
-                                    <Button ToolTipService.ToolTip="Show the pasted text">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <FontIcon Glyph="&#xE77F;" FontSize="12" />
-                                            <TextBlock Text="{x:Bind Label}" />
-                                        </StackPanel>
-                                        <Button.Flyout>
-                                            <Flyout>
-                                                <ScrollViewer MaxHeight="420" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                                                    <TextBlock Style="{StaticResource Body}" FontFamily="Consolas" Text="{x:Bind Text}" IsTextSelectionEnabled="True" />
-                                                </ScrollViewer>
-                                            </Flyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                    <Button Tag="RemovePaste" Click="OnCommand" ToolTipService.ToolTip="Remove this pasted text" AutomationProperties.Name="Remove this pasted text">
-                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                    </Button>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
                     <!-- Claude Code runs it in the background and its lead talks to it; what the user writes below goes to it too.
                          While it is blocked on something the Mac can read, that shows with a button per option. -->
                     <Border Style="{StaticResource Card}" Visibility="{x:Bind IsBackground, Mode=OneWay}">
@@ -850,7 +922,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox Loaded="OnComposerLoaded" Paste="OnComposerPaste" PlaceholderText="{x:Bind Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200" IsReadOnly="{x:Bind IsLimited, Mode=OneWay}"
+                        <TextBox Loaded="OnComposerLoaded" Paste="OnComposerPaste" PreviewKeyDown="OnComposerKeyDown" PlaceholderText="{x:Bind Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200" IsReadOnly="{x:Bind IsLimited, Mode=OneWay}"
                                  Text="{x:Bind Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind SendCommand}" IsEnabled="{x:Bind CanSend, Mode=OneWay}" VerticalAlignment="Bottom" />
                     </Grid>

@@ -233,7 +233,7 @@ public partial class EntryListViewModel : PageViewModel
 }
 
 /// <summary>One entry: its front matter, body (Markdown) and tags; editing saves only what changed.</summary>
-public sealed partial class EntryDetailViewModel : PageViewModel, IHasSuggestionNotes
+public sealed partial class EntryDetailViewModel : PageViewModel
 {
     private EntryDetail? _loaded;
 
@@ -257,31 +257,21 @@ public sealed partial class EntryDetailViewModel : PageViewModel, IHasSuggestion
     [ObservableProperty] private EntrySharing? _sharing;
 
     /// <summary>"Suggested from this note": each can be added where it belongs or dismissed.</summary>
-    public ObservableCollection<Suggestion> Suggestions { get; } = [];
+    public ObservableCollection<SuggestionCardViewModel> Suggestions { get; } = [];
     public bool HasSuggestions => Suggestions.Count > 0;
     public bool CanAddAllSuggestions => Suggestions.Count > 1;
 
-    public SuggestionNotes SuggestionNotes { get; } = new();
-
-    [RelayCommand] private Task AddSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], true);
-    [RelayCommand] private Task DismissSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], false);
     [RelayCommand] private Task AddAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), true);
     [RelayCommand] private Task DismissAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), false);
 
-    private async Task DecideSuggestionsAsync(IReadOnlyList<Suggestion> list, bool add)
+    private async Task DecideSuggestionsAsync(IReadOnlyList<SuggestionCardViewModel> list, bool add)
     {
-        var note = add && list.Count == 1 ? SuggestionNotes.Get(list[0].Id) : "";
-        if (note.Length > 0) Services.Notices.Show($"Working your note into “{list[0].Title}” before adding it…", NoticeKind.Info);
-        var done = add ? (note.Length > 0 ? "Added with your note worked in." : list.Count == 1 ? "Added." : $"Added {list.Count}.") : null;
-        if (!await Try(() => Api.InboxAsync(add, list.Select(x => x.Id).ToList(), note), done)) return;
-        foreach (var x in list)
-        {
-            Suggestions.Remove(x);
-            SuggestionNotes.Clear(x.Id);
-        }
+        if (!await SuggestionCardViewModel.DecideAsync(list, add, Services, (work, done) => Try(work, done))) return;
+        foreach (var c in list) Suggestions.Remove(c);
         OnPropertyChanged(nameof(HasSuggestions));
         OnPropertyChanged(nameof(CanAddAllSuggestions));
     }
+
     public bool CanShare => Sharing?.CanShare == true;
     public string SharingTitle => Sharing is { } s && s.Title.Length > 0 ? s.Title : Sharing?.Shared == true ? "Shared" : "Private";
     public const string PrivateOption = "Private (only in my knowledge base)";
@@ -322,7 +312,8 @@ public sealed partial class EntryDetailViewModel : PageViewModel, IHasSuggestion
         Replace(Tags, d.Tags);
         Replace(Linked, d.Linked);
         Sharing = d.Sharing;
-        Replace(Suggestions, d.Suggestions);
+        SuggestionCardViewModel.Sync(Suggestions, d.Suggestions,
+            x => new SuggestionCardViewModel(x, (c, add) => DecideSuggestionsAsync([c], add), Services.Navigator.OpenEntry, Services.Brain));
         OnPropertyChanged(nameof(HasSuggestions));
         OnPropertyChanged(nameof(CanAddAllSuggestions));
     }

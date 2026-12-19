@@ -53,9 +53,9 @@ public sealed partial class MindWheelApi(IRpc rpc, ActionRunner actions)
 
     public Task<JsonObject> SessionGetAsync(string id, int since, CancellationToken ct = default) => Call("session.get", Wire.Of(("id", id), ("since", since)), ct);
 
-    /// <summary><paramref name="display"/>: what the conversation shows instead of <paramref name="text"/> (a long paste's line).</summary>
-    public Task<JsonObject> SessionSendAsync(string id, string text, bool spoken = false, string? display = null, CancellationToken ct = default) =>
-        Call("session.send", Wire.Of(("id", id), ("text", text), ("spoken", spoken ? true : null), ("display", display)), ct);
+    /// <summary>Long pastes go in <paramref name="text"/> as <c>&lt;pasted-text&gt;</c> blocks (<see cref="Structure.PastedText"/>).</summary>
+    public Task<JsonObject> SessionSendAsync(string id, string text, bool spoken = false, CancellationToken ct = default) =>
+        Call("session.send", Wire.Of(("id", id), ("text", text), ("spoken", spoken ? true : null)), ct);
 
     /// <summary>A page the user opened in the app's browser and shared for a reply's capture block; the words it had.</summary>
     public async Task<int> SessionCaptureAsync(string id, string url, string title, string text, CancellationToken ct = default) =>

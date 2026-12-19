@@ -730,28 +730,55 @@ public sealed class ParityTests
     }
 
     [Fact]
-    public async Task LongPastesWaitAsChipsAndGoWithADisplayLine()
+    public async Task ALongPasteIsATokenInTheBoxAndABlockInTheMessage()
     {
         var w = new TestWorld();
         w.Rpc.On("session.get", Session("waiting"));
         w.Rpc.On("session.send", Wire.Of(("sent", true)));
         var vm = new ChatViewModel(w.Services, "s1");
         await vm.LoadAsync();
-        Assert.False(vm.TakePaste("short"));
+        Assert.Null(vm.TakePaste("short"));
         var log = string.Join("\n", Enumerable.Range(1, 12).Select(n => $"error {n}"));
-        Assert.True(vm.TakePaste(log));
-        Assert.True(vm.HasPastes);
-        vm.Draft = "Why does it fail?";
+        var token = vm.TakePaste(log);
+        Assert.Equal("[Pasted text #1 · 12 lines]", token);
+        vm.Draft = $"Why does {token} fail?";
         await vm.SendCommand.ExecuteAsync(null);
         var sent = w.Rpc.CallsTo("session.send").Single();
-        Assert.Equal("Why does it fail?\n\n" + log, sent.Str("text"));
-        Assert.Equal("Why does it fail?\n📋 Pasted text · 12 lines", sent.Str("display"));
+        Assert.Equal($"Why does\n<pasted-text lines=\"12\">\n{log}\n</pasted-text>\nfail?", sent.Str("text"));
+        Assert.Null(sent.Str("display"));
         Assert.Empty(vm.Pastes);
         Assert.Equal("", vm.Draft);
 
-        Assert.True(vm.TakePaste(log));
-        vm.RemovePasteCommand.Execute(vm.Pastes[0]);
-        Assert.False(vm.HasPastes);
+        var row = vm.Rows.Last(r => r.IsUser);
+        Assert.True(row.ShowsParts);
+        Assert.False(row.ShowsPlainText);
+        Assert.Equal([false, true, false], row.Parts.Select(p => p.IsPaste));
+        var paste = row.Parts[1];
+        Assert.True(paste.ShowsPill);
+        Assert.Equal("Pasted text · 12 lines", paste.Label);
+        Assert.Equal("error 1", paste.FirstLine);
+        paste.ExpandCommand.Execute(null);
+        Assert.True(paste.ShowsOpen);
+        Assert.Equal(log, paste.Text);
+        paste.CollapseCommand.Execute(null);
+        Assert.True(paste.ShowsPill);
+
+        Assert.Equal("[Pasted text #1 · 12 lines]", vm.TakePaste(log));
+        Assert.Equal("[Pasted text #2 · 12 lines]", vm.TakePaste(log));
+    }
+
+    [Fact]
+    public async Task CancelAndEditPutsAPasteBackAsItsToken()
+    {
+        var w = new TestWorld();
+        var log = string.Join("\n", Enumerable.Range(1, 9).Select(n => $"error {n}"));
+        w.Rpc.On("session.get", Session("waiting"));
+        w.Rpc.On("session.cancelMessage", Wire.Of(("taken", true), ("text", $"Look:\n<pasted-text lines=\"9\">\n{log}\n</pasted-text>")));
+        var vm = new ChatViewModel(w.Services, "s1");
+        await vm.LoadAsync();
+        await vm.TakeBackCommand.ExecuteAsync(null);
+        Assert.Equal("Look:\n[Pasted text #1 · 9 lines]", vm.Draft);
+        Assert.Equal(log, Assert.Single(vm.Pastes).Text);
     }
 
     [Fact]

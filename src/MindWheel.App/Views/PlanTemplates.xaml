@@ -107,20 +107,42 @@
                         </Button.Flyout>
                     </Button>
                 </controls:WrapPanel>
-                <!-- What the session behind this entry suggested: each where it would go, Add or Dismiss. -->
+                <!-- What the session behind this entry suggested: the same cards as a session's (SuggestionCardTemplate in SessionTemplates). -->
                 <Border Style="{StaticResource Card}" Visibility="{x:Bind HasSuggestions, Mode=OneWay}">
                     <StackPanel Spacing="6">
                         <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Suggested" />
                         <ItemsRepeater ItemsSource="{x:Bind Suggestions}">
                             <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="proto:Suggestion">
-                                    <StackPanel Spacing="2" Margin="0,0,0,8">
-                                        <TextBlock Style="{StaticResource Body}" Text="{x:Bind Title}" />
-                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Summary}" Visibility="{x:Bind views:Ui.VisibleText(Summary)}" />
-                                        <TextBox PlaceholderText="Note to work in when adding (optional)" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140" Tag="{x:Bind Id}" TextChanged="OnSuggestionNote" />
-                                        <controls:WrapPanel>
-                                            <Button Content="Add" Tag="AddSuggestion" Click="OnCommand" />
-                                            <Button Content="Dismiss" Tag="DismissSuggestion" Click="OnCommand" />
+                                <DataTemplate x:DataType="kb:SuggestionCardViewModel">
+                                    <StackPanel Spacing="6" Margin="0,0,0,10">
+                                        <Button Command="{x:Bind OpenCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0" Background="Transparent" BorderThickness="0"
+                                                ToolTipService.ToolTip="{x:Bind More, Mode=OneWay}" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                                            <StackPanel Spacing="2">
+                                                <Grid ColumnSpacing="6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Style="{StaticResource Chip}" VerticalAlignment="Top" Visibility="{x:Bind HasSection, Mode=OneWay}">
+                                                        <TextBlock Style="{StaticResource ChipText}" Text="{x:Bind SectionTitle, Mode=OneWay}" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind Title, Mode=OneWay}" />
+                                                </Grid>
+                                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Bind Detail, Mode=OneWay}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasDetail, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBox PlaceholderText="Note to work in when adding" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140"
+                                                 Text="{x:Bind Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind IsNoting, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" />
+                                        <controls:WrapPanel HorizontalAlignment="Left">
+                                            <Button Content="{x:Bind AddTitle, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind AddCommand}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind AddTooltip, Mode=OneWay}" />
+                                            <Button Content="Dismiss" Command="{x:Bind DismissCommand}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" />
+                                            <Button Command="{x:Bind StartNoteCommand}" Visibility="{x:Bind IsNotNoting, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource Secondary}" Text="Add with a Note…" />
+                                            </Button>
+                                            <Button Command="{x:Bind NoNoteCommand}" Visibility="{x:Bind IsNoting, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource Secondary}" Text="No Note" />
+                                            </Button>
+                                            <ProgressRing IsActive="{x:Bind IsAdding, Mode=OneWay}" Width="16" Height="16" />
                                         </controls:WrapPanel>
                                     </StackPanel>
                                 </DataTemplate>

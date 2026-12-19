@@ -121,7 +121,9 @@ public sealed class OutsideSessionTests
         var vm = new ChatViewModel(w.Services, "s1", space: "build");
         await vm.LoadAsync();
         Assert.True(vm.HasForeignFolder);
-        Assert.Contains("~/work/other", vm.ForeignFolderText);
+        Assert.Equal("other", vm.FolderName);
+        Assert.Equal("In ~/work · this session works there, and it isn't a project yet.", vm.FolderLine);
+        Assert.Contains("~/work/other", vm.NeverFolderTooltip);
         Assert.Equal("Add to App", vm.AddToScopeText);
         await vm.AddFolderToScopeCommand.ExecuteAsync(null);
         var call = Assert.Single(w.Rpc.ActionsNamed("session.folder"));

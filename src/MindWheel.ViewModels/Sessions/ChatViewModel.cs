@@ -50,6 +50,14 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     /// <summary>Web addresses in it are links (a message of the user's, or a reply).</summary>
     /// <summary>Replies are Markdown (emphasis, code, links); the user's own words stay as written, their web addresses links.</summary>
     public IReadOnlyList<TextPiece> Pieces => IsUser ? TextLinks.Split(Row.Text) : MarkdownText.Pieces(Row.Text);
+
+    /// <summary>A message of the user's with long pastes in it: its text and each paste where it was, collapsed to expand.</summary>
+    public IReadOnlyList<MessagePartViewModel> Parts => _parts ??= HasPasteParts
+        ? PastedText.Segments(Row.Text).Select(s => new MessagePartViewModel(s)).ToList() : [];
+    private IReadOnlyList<MessagePartViewModel>? _parts;
+    public bool HasPasteParts => IsUser && PastedText.HasBlocks(Row.Text);
+    public bool ShowsParts => ShowsFull && HasPasteParts;
+    public bool ShowsPlainText => ShowsFull && !HasPasteParts;
     public const string DismissedTitle = "You dismissed this question";
     public const string WaitingTitle = "Waiting for this turn to end";
     public const string TakeBackTitle = "Cancel and Edit";
@@ -96,9 +104,36 @@ public sealed partial class ChatRowViewModel(TranscriptRow row) : ObservableObje
     {
         OnPropertyChanged(nameof(ShowsFull));
         OnPropertyChanged(nameof(ShowsFolded));
+        OnPropertyChanged(nameof(ShowsParts));
+        OnPropertyChanged(nameof(ShowsPlainText));
     }
 
     [RelayCommand] private void Toggle() => IsExpanded = !IsExpanded;
+}
+
+/// <summary>
+/// A part of a message: text as written, or a long paste shown where it was pasted as a pill (the paste icon, "Pasted
+/// text · 23 lines", its first line faded) that a click opens in place, with Collapse and Copy.
+/// </summary>
+public sealed partial class MessagePartViewModel(PasteSegment segment) : ObservableObject
+{
+    public PasteSegment Segment { get; } = segment;
+    public string Text => Segment.Text;
+    public IReadOnlyList<TextPiece> Pieces => IsPaste ? [] : TextLinks.Split(Segment.Text);
+    public bool IsPaste => Segment.IsPaste;
+    public bool IsText => !IsPaste;
+    public string Label => Segment.Label;
+    public string FirstLine => Segment.FirstLine;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsPill), nameof(ShowsOpen))] private bool _isOpen;
+    public bool ShowsPill => IsPaste && !IsOpen;
+    public bool ShowsOpen => IsPaste && IsOpen;
+
+    public const string CollapseTitle = "Collapse";
+    public const string CopyTitle = "Copy";
+
+    [RelayCommand] private void Expand() => IsOpen = true;
+    [RelayCommand] private void Collapse() => IsOpen = false;
 }
 
 /// <summary>An option of the question the session waits on; several can be ticked in a multi question.</summary>
@@ -123,7 +158,7 @@ public sealed partial class BackgroundOptionViewModel(int index, string label) :
 /// strategy, test, archive…) live in the session header, never on the rows of a session list; Try Again sits under
 /// its last error.
 /// </summary>
-public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
+public sealed partial class ChatViewModel : PageViewModel
 {
     private readonly ChatLog _log = new();
     private bool _fetching;
@@ -154,11 +189,12 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     public ObservableCollection<ChoiceOptionViewModel> Choices { get; } = [];
     public ObservableCollection<ChoiceOptionViewModel> AskOptions { get; } = [];
     public ObservableCollection<BackgroundOptionViewModel> BackgroundOptions { get; } = [];
-    public ObservableCollection<Suggestion> Suggestions { get; } = [];
+    public ObservableCollection<SuggestionCardViewModel> Suggestions { get; } = [];
     public ObservableCollection<string> Denials { get; } = [];
     public ObservableCollection<SkillInfo> SkillMatches { get; } = [];
     public ObservableCollection<TestTarget> TestTargets { get; } = [];
     /// <summary>Long pastes waiting above the box as chips; they go after what was typed.</summary>
+    /// <summary>Long pastes in the box, each standing there as its token (<c>Pastes[0]</c> is #1).</summary>
     public ObservableCollection<PastedText> Pastes { get; } = [];
 
     [ObservableProperty] private bool _busy;
@@ -345,7 +381,6 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     public bool CanSend => !IsLimited;
 
     public bool ShowsSkills => SkillMatches.Count > 0;
-    public bool HasPastes => Pastes.Count > 0;
     public string FindSummary => FindText.Trim().Length == 0 ? "" : _matches.Count == 0 ? "No matches" : $"{CurrentMatch + 1} of {_matches.Count}";
     public bool HasTestTargets => TestTargets.Count > 0;
     public string TestTitle => IsDelivering ? "Delivering…" : "Test";
@@ -385,7 +420,7 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     {
         Notify(nameof(NeedsYou), nameof(CanTakeBack), nameof(HasAsk), nameof(AskQuestion), nameof(QueuedText), nameof(IsIncognito),
             nameof(ShowsIncognitoSwitch), nameof(IncognitoCaption), nameof(ShowsIncognitoLine), nameof(PrOffer), nameof(HasPrOffer), nameof(PrOfferCleansUp), nameof(PrUrl), nameof(HasPrUrl),
-            nameof(ForeignFolder), nameof(HasForeignFolder), nameof(ForeignFolderText), nameof(HasFolderScope), nameof(AddToScopeText),
+            nameof(ForeignFolder), nameof(HasForeignFolder), nameof(FolderName), nameof(FolderLine), nameof(AddFolderTooltip), nameof(NeverFolderTooltip), nameof(HasFolderScope), nameof(AddToScopeText),
             nameof(IsArchived), nameof(HasArchiveAsk), nameof(HasTrustAsk), nameof(TrustAskTitle), nameof(TrustAskFolders), nameof(TrustAskCaption), nameof(LandingTitle), nameof(LandingDetail), nameof(FactoryLine), nameof(LimitLine), nameof(HasSuggestions), nameof(CanDismissQuestion),
             nameof(IsBackground), nameof(ShowsComposer), nameof(CanStopBackground), nameof(BackgroundText), nameof(BackgroundPrompt), nameof(HasBackgroundPrompt), nameof(ShowsBackgroundNote),
             nameof(BackgroundPromptTitle), nameof(HasBackgroundPromptTitle), nameof(BackgroundPromptDetail), nameof(HasBackgroundPromptDetail),
@@ -514,7 +549,8 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
         OfferRetry();
         Replace(AskOptions, (Session?.Asks?.Options ?? []).Select(o => new ChoiceOptionViewModel(o)));
         Replace(Denials, IsBlocked ? _log.Denials : []);
-        Replace(Suggestions, Session?.Incognito == true ? [] : _log.Suggestions);
+        SuggestionCardViewModel.Sync(Suggestions, Session?.Incognito == true ? [] : _log.Suggestions,
+            x => new SuggestionCardViewModel(x, (c, add) => DecideSuggestionsAsync([c], add), Services.Navigator.OpenEntry, Services.Brain));
         Notify(nameof(IsEmpty), nameof(Placeholder), nameof(HasChoices), nameof(CanSendChoices), nameof(HasDenials), nameof(HasSuggestions),
             nameof(CanAddAllSuggestions), nameof(ShowsIncognitoSwitch), nameof(ShowsIncognitoLine), nameof(CanDismissQuestion));
         Find(Math.Max(0, CurrentMatch));
@@ -540,9 +576,9 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     [RelayCommand]
     private async Task SendAsync()
     {
-        var typed = Draft.Trim();
+        var draft = Draft;
         var pastes = Pastes.ToList();
-        var text = PastedText.Message(typed, pastes);
+        var text = PastedText.Message(draft, pastes);
         if (text.Length == 0) return;
         if (IsLimited)
         {
@@ -550,40 +586,32 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
             return;
         }
         Draft = "";
-        SetPastes([]);
-        if (await SendTextAsync(text, restoreDraft: false, pastes.Count > 0 ? PastedText.Display(typed, pastes) : null)) return;
-        Draft = typed;
-        SetPastes(pastes);
+        Replace(Pastes, []);
+        if (await SendTextAsync(text, restoreDraft: false)) return;
+        Draft = draft;
+        Replace(Pastes, pastes);
     }
 
     /// <summary>
-    /// Text pasted into the box: a long one (8 lines or more, or 800 characters or more) becomes a chip above it
-    /// instead of filling it. Returns whether it took the text.
+    /// Text pasted into the box: a long one (8 lines or more, or 800 characters or more) is kept aside and stands in the
+    /// box as a token, <c>[Pasted text #1 · 23 lines]</c>, to put at the cursor; it is sent in its place. Null when the
+    /// text goes in as it is.
     /// </summary>
-    public bool TakePaste(string text)
+    public string? TakePaste(string text)
     {
-        if (!PastedText.IsLong(text)) return false;
-        SetPastes([.. Pastes, new PastedText(text)]);
-        return true;
+        if (!PastedText.IsLong(text)) return null;
+        var paste = new PastedText(text);
+        Pastes.Add(paste);
+        return paste.Token(Pastes.Count);
     }
 
-    [RelayCommand] private void RemovePaste(PastedText paste) => SetPastes(Pastes.Where(p => p != paste).ToList());
-
-    private void SetPastes(IReadOnlyList<PastedText> pastes)
+    private async Task<bool> SendTextAsync(string text, bool restoreDraft)
     {
-        Replace(Pastes, pastes);
-        OnPropertyChanged(nameof(HasPastes));
-    }
-
-    /// <summary><paramref name="display"/>: what the conversation shows instead of <paramref name="text"/>.</summary>
-    private async Task<bool> SendTextAsync(string text, bool restoreDraft, string? display = null)
-    {
-        var shown = display ?? text;
-        _log.AddPending(shown);
+        _log.AddPending(text);
         Show();
         try
         {
-            await Api.SessionSendAsync(SessionId, text, display: display);
+            await Api.SessionSendAsync(SessionId, text);
             Busy = true;
             Replace(Choices, []);
             OnPropertyChanged(nameof(HasChoices));
@@ -591,7 +619,7 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
         }
         catch (Exception e)
         {
-            _log.DropPending(shown);
+            _log.DropPending(text);
             if (restoreDraft) Draft = text;
             Show();
             Services.Notices.Problem(e);
@@ -735,8 +763,9 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
                 await LoadAsync();
                 return;
             }
-            var typed = Draft.Trim();
-            Draft = typed.Length == 0 ? text : $"{text}\n\n{Draft}";
+            var (back, pastes) = PastedText.Tokenize(text, Pastes.Count + 1);
+            foreach (var p in pastes) Pastes.Add(p);
+            Draft = Draft.Trim().Length == 0 ? back : $"{back}\n\n{Draft}";
             ComposerFocusRequested?.Invoke();
             await LoadAsync();
         }
@@ -771,28 +800,14 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
 
     // MARK: Suggestions, keeping, the pull request's outcome
 
-    public SuggestionNotes SuggestionNotes { get; } = new();
-
-    [RelayCommand] private Task AddSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], true);
-    [RelayCommand] private Task DismissSuggestionAsync(Suggestion s) => DecideSuggestionsAsync([s], false);
     [RelayCommand] private Task AddAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), true);
     [RelayCommand] private Task DismissAllSuggestionsAsync() => DecideSuggestionsAsync(Suggestions.ToList(), false);
 
-    /// <summary>One added with a note has Claude work the note in first, which takes a while.</summary>
-    private async Task DecideSuggestionsAsync(IReadOnlyList<Suggestion> list, bool add)
+    private async Task DecideSuggestionsAsync(IReadOnlyList<SuggestionCardViewModel> list, bool add)
     {
-        var note = add && list.Count == 1 ? SuggestionNotes.Get(list[0].Id) : "";
-        if (note.Length > 0) Services.Notices.Show($"Working your note into “{list[0].Title}” before adding it…", NoticeKind.Info);
-        var done = add ? (note.Length > 0 ? "Added with your note worked in." : list.Count == 1 ? "Added." : $"Added {list.Count}.") : null;
-        if (await Try(() => Api.InboxAsync(add, list.Select(s => s.Id).ToList(), note), done))
-        {
-            foreach (var s in list)
-            {
-                Suggestions.Remove(s);
-                SuggestionNotes.Clear(s.Id);
-            }
-            Notify(nameof(HasSuggestions), nameof(CanAddAllSuggestions));
-        }
+        if (!await SuggestionCardViewModel.DecideAsync(list, add, Services, (work, done) => Try(work, done))) return;
+        foreach (var c in list) Suggestions.Remove(c);
+        Notify(nameof(HasSuggestions), nameof(CanAddAllSuggestions));
     }
 
     [RelayCommand]
@@ -949,10 +964,16 @@ public sealed partial class ChatViewModel : PageViewModel, IHasSuggestionNotes
     /// <summary>The refusal isn't needed: it stops waiting on the user (it stays through replies otherwise).</summary>
     [RelayCommand] private Task DismissDenialsAsync() => RunActionAsync("session.dismiss_denials", Wire.Of(("id", SessionId)), reload: false);
 
-    /// <summary>It works in a repository that isn't a project in MindWheel: the card offers to add it.</summary>
+    /// <summary>
+    /// It works in a repository that isn't a project in MindWheel: the card asks "Add <b>name</b> as a project?" with one
+    /// quiet line under it, the whole path in the tooltip. Its X is Not Now.
+    /// </summary>
     public string? ForeignFolder => _folderAnswered ? null : Session?.ForeignFolder;
     public bool HasForeignFolder => ForeignFolder is not null;
-    public string ForeignFolderText => $"This session works in {ForeignFolder}, which isn't a project in MindWheel. Add it, so its sessions, knowledge and work show with your projects?";
+    public string FolderName => Client.Structure.FolderName.Short(ForeignFolder ?? "").Name;
+    public string FolderLine => $"In {Client.Structure.FolderName.Short(ForeignFolder ?? "").Parent} · this session works there, and it isn't a project yet.";
+    public string AddFolderTooltip => $"{ForeignFolder} becomes a project of its own, so its sessions, knowledge and work show with your projects";
+    public string NeverFolderTooltip => $"Never offer {ForeignFolder} or its copies again";
     /// <summary>The scope chosen in the window, to add it to as well; none when every project shows.</summary>
     public Scope? FolderScope => Scope is { Length: > 0 } id ? Services.Hello?.Scopes.FirstOrDefault(s => s.Id == id) : null;
     public bool HasFolderScope => FolderScope is not null;

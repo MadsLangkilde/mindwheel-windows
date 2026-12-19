@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using MindWheel.Client.Protocol;
+using MindWheel.Client.Structure;
 using MindWheel.ViewModels.Sessions;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -37,7 +38,6 @@ public sealed partial class SessionTemplates : ResourceDictionary
         new[] { scope, change ? $"Changes “{updates ?? "a fact"}”" : "New fact", by is { Length: > 0 } b ? "from " + b : "" }.Where(x => x.Length > 0));
 
     public static string StepLine(string tool, string summary) => summary.Length > 0 ? $"{tool} · {summary}" : tool;
-    public static string SuggestionLine(string section, string summary) => summary.Length > 0 ? $"{Client.Json.Wire.Humanize(section)} · {summary}" : Client.Json.Wire.Humanize(section);
 
     public static Style? OptionStyle(bool recommended) =>
         recommended && Application.Current.Resources.TryGetValue("AccentButtonStyle", out var s) ? s as Style : null;
@@ -85,9 +85,6 @@ public sealed partial class SessionTemplates : ResourceDictionary
 
     private void OnCommand(object sender, RoutedEventArgs e) => PageCommands.Run(sender);
 
-    /// <summary>A suggestion's note box: the note goes to the page that adds it.</summary>
-    private void OnSuggestionNote(object sender, TextChangedEventArgs e) => SuggestionNoteBox.Changed(sender);
-
     /// <summary>A session row's context menu: Open Beside, Open Below (flyout items sit outside the row's tree).</summary>
     private void OnRowMenu(object sender, RoutedEventArgs e)
     {
@@ -107,7 +104,7 @@ public sealed partial class SessionTemplates : ResourceDictionary
         box.Unloaded += (_, _) => chat.ComposerFocusRequested -= Focus;
     }
 
-    /// <summary>A long paste becomes a chip above the box (<see cref="ChatViewModel.TakePaste"/>); a short one goes in as usual.</summary>
+    /// <summary>A long paste goes in as its token at the cursor (<see cref="ChatViewModel.TakePaste"/>); a short one goes in as usual.</summary>
     private async void OnComposerPaste(object sender, TextControlPasteEventArgs e)
     {
         if (sender is not TextBox { DataContext: ChatViewModel chat } box || box.IsReadOnly) return;
@@ -124,11 +121,33 @@ public sealed partial class SessionTemplates : ResourceDictionary
             App.Shell?.Notices.Problem(ex);
             return;
         }
-        if (chat.TakePaste(text)) return;
+        text = chat.TakePaste(text) ?? text;
         var start = box.SelectionStart;
         var kept = box.Text.Length - box.SelectionLength;
         box.SelectedText = text;
         box.Select(start + box.Text.Length - kept, 0);
+    }
+
+    /// <summary>Backspace right after a paste's token, or Delete right before it, removes the token whole (and so the paste).</summary>
+    private void OnComposerKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (sender is not TextBox box || box.SelectionLength > 0) return;
+        var back = e.Key == Windows.System.VirtualKey.Back;
+        if (!back && e.Key != Windows.System.VirtualKey.Delete) return;
+        if (PastedText.TokenAt(box.Text, box.SelectionStart, back) is not { } token) return;
+        e.Handled = true;
+        box.Select(token.Start, token.Length);
+        box.SelectedText = "";
+    }
+
+    /// <summary>An open paste's Copy: its text on the clipboard, and a word that it is.</summary>
+    private void OnCopyPaste(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: MessagePartViewModel part }) return;
+        var data = new DataPackage();
+        data.SetText(part.Text);
+        Clipboard.SetContent(data);
+        App.Shell?.Notices.Show("Copied the pasted text.");
     }
 
     /// <summary>Esc anywhere in a session: closes the find bar first, else takes back the last message (Cancel and Edit).</summary>

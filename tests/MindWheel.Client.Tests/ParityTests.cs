@@ -417,7 +417,7 @@ public sealed class ArchiveAskAndDismissedTests
     }
 
     [Fact]
-    public void LongPastesBecomeChipsAndGoAfterTheTypedText()
+    public void LongPastesAreKnownByTheirLinesOrLength()
     {
         var nine = string.Join("\r\n", Enumerable.Range(1, 9).Select(n => $"line {n}"));
         Assert.True(PastedText.IsLong(nine));
@@ -425,11 +425,92 @@ public sealed class ArchiveAskAndDismissedTests
         Assert.False(PastedText.IsLong("one\ntwo\nthree"));
         Assert.Equal(0, PastedText.LineCount("\n\n"));
         Assert.Equal("Pasted text · 1 line", new PastedText("\nonly\n").Label);
-        var paste = new PastedText("\n" + nine + "\n");
-        Assert.Equal("Pasted text · 9 lines", paste.Label);
-        Assert.Equal("Look at this\n\n" + nine.Replace("\r\n", "\n"), PastedText.Message("  Look at this \n", [paste]));
-        Assert.Equal("Look at this\n📋 Pasted text · 9 lines", PastedText.Display("Look at this", [paste]));
-        Assert.Equal("📋 Pasted text · 9 lines", PastedText.Display("  ", [paste]));
+        Assert.Equal("Pasted text · 9 lines", new PastedText("\n" + nine + "\n").Label);
+    }
+
+    // MARK: Pasted text in a message (KBCore's PastedTextTests)
+
+    private static string Lines(int n, string word = "line") => string.Join("\n", Enumerable.Range(1, n).Select(i => $"{word} {i}"));
+
+    [Fact]
+    public void ATokenStandsForAPasteAndIsSentAsAnExactBlockInItsPlace()
+    {
+        var paste = new PastedText(Lines(3) + "\n");
+        Assert.Equal("[Pasted text #1 · 3 lines]", paste.Token(1));
+        Assert.Equal("[Pasted text #2 · 1 line]", new PastedText("only").Token(2));
+        Assert.Equal("<pasted-text lines=\"3\">\nline 1\nline 2\nline 3\n</pasted-text>", paste.Block);
+        Assert.Equal("Why does this fail:\n<pasted-text lines=\"3\">\nline 1\nline 2\nline 3\n</pasted-text>\nand what now?",
+            PastedText.Message("Why does this fail: [Pasted text #1 · 3 lines] and what now?", [paste]));
+        Assert.Equal("Before\n<pasted-text lines=\"3\">\nline 1\nline 2\nline 3\n</pasted-text>\nAfter",
+            PastedText.Message("Before\n[Pasted text #1 · 3 lines]\nAfter", [paste]));
+        Assert.Equal(paste.Block, PastedText.Message("[Pasted text #1 · 3 lines]", [paste]));
+    }
+
+    [Fact]
+    public void AMessageRoundTripsThroughItsSegments()
+    {
+        var paste = new PastedText(Lines(9));
+        var sent = PastedText.Message("Look at this:\n[Pasted text #1 · 9 lines]\nWhat do you think?", [paste]);
+        var parts = PastedText.Segments(sent);
+        Assert.Equal(3, parts.Count);
+        Assert.Equal(new PasteSegment("Look at this:", false, 0), parts[0]);
+        Assert.True(parts[1].IsPaste);
+        Assert.Equal(Lines(9), parts[1].Text);
+        Assert.Equal(9, parts[1].Lines);
+        Assert.Equal("Pasted text · 9 lines", parts[1].Label);
+        Assert.Equal("line 1", parts[1].FirstLine);
+        Assert.Equal("What do you think?", parts[2].Text);
+
+        var (draft, pastes) = PastedText.Tokenize(sent);
+        Assert.Equal("Look at this:\n[Pasted text #1 · 9 lines]\nWhat do you think?", draft);
+        Assert.Equal(sent, PastedText.Message(draft, pastes));
+        Assert.Equal("[Pasted text #3 · 9 lines]", PastedText.Tokenize(paste.Block, firstNumber: 3).Draft);
+        Assert.Equal([new PasteSegment("Just words", false, 0)], PastedText.Segments("Just words"));
+        Assert.False(PastedText.HasBlocks("Just words"));
+    }
+
+    [Fact]
+    public void SeveralPastesGoEachInItsPlace()
+    {
+        var one = new PastedText(Lines(8, "a"));
+        var two = new PastedText(Lines(10, "b"));
+        var sent = PastedText.Message("[Pasted text #2 · 10 lines] then [Pasted text #1 · 8 lines]", [one, two]);
+        Assert.Equal(two.Block + "\nthen\n" + one.Block, sent);
+        var parts = PastedText.Segments(sent);
+        Assert.Equal([true, false, true], parts.Select(p => p.IsPaste));
+        Assert.Equal([10, 0, 8], parts.Select(p => p.Lines));
+        Assert.Equal("b 1", parts[0].FirstLine);
+    }
+
+    [Fact]
+    public void AClosingTagInAPasteIsEscapedAndShownAsItWas()
+    {
+        var paste = new PastedText("<pasted-text lines=\"1\">\nx\n</pasted-text>\nmore");
+        Assert.Contains("<\\/pasted-text>", paste.Block);
+        var parts = PastedText.Segments(PastedText.Message("[Pasted text #1 · 4 lines]", [paste]));
+        var only = Assert.Single(parts);
+        Assert.Equal(paste.Text, only.Text);
+    }
+
+    [Fact]
+    public void ADeletedTokenLeavesItsPasteOut()
+    {
+        var one = new PastedText(Lines(8));
+        var two = new PastedText(Lines(9));
+        Assert.Equal("Only this:\n" + two.Block, PastedText.Message("Only this: [Pasted text #2 · 9 lines]", [one, two]));
+        Assert.Equal("Nothing pasted", PastedText.Message("Nothing pasted", [one]));
+        Assert.Equal("[Pasted text #1 · 8 line", PastedText.Message("[Pasted text #1 · 8 line", [one]));
+    }
+
+    [Fact]
+    public void BackspaceAndDeleteTakeATokenWhole()
+    {
+        const string text = "See [Pasted text #1 · 9 lines] now";
+        Assert.Equal((4, 26), PastedText.TokenAt(text, 30, backward: true));
+        Assert.Equal((4, 26), PastedText.TokenAt(text, 4, backward: false));
+        Assert.Null(PastedText.TokenAt(text, 4, backward: true));
+        Assert.Null(PastedText.TokenAt(text, 30, backward: false));
+        Assert.Null(PastedText.TokenAt(text, 2, backward: true));
     }
 
     [Fact]
